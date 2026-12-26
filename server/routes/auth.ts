@@ -3,7 +3,6 @@ import { isProduction, type AppEnv, type Ctx } from "../env";
 import { decoyHash, hashPassword, keyedHash, needsRehash, newId, safeEqualText, verifyPassword } from "../lib/crypto";
 import { background, emailGap, sendEmail, templates } from "../lib/email";
 import { AppError, badRequest, conflict, notConfigured } from "../lib/errors";
-import { auditStmt } from "../lib/notify";
 import { clearLimit, limit } from "../lib/ratelimit";
 import { clearSessionCookie, createSession } from "../lib/session";
 import { email, optionalPhone, otp, password, readBody, text, z } from "../lib/validate";
@@ -143,7 +142,8 @@ auth.post("/reset-password", async (c) => {
  */
 auth.post("/admin-setup", async (c) => {
   const { db, user } = c.var;
-  await limit(c, "admin_setup", user?.id);
+  // No attempt counter on purpose: a mistyped field or token must never lock the first administrator out.
+  // The setup token is the gate. It is compared in constant time, and only the single batch below writes anything.
   const FIRST = "NOT EXISTS (SELECT 1 FROM admin_members WHERE role_id = 'role_super_admin')";
   const exists = () => new AppError(409, "ADMIN_EXISTS", "An administrator already exists. Ask them to add you.");
   if (!(await db.one<{ first: number }>(`SELECT ${FIRST} first`))?.first) throw exists();
@@ -159,6 +159,12 @@ auth.post("/admin-setup", async (c) => {
   // Someone may have registered before email worked. That account was never confirmed, so it can be completed here.
   if (existing?.email_verified_at) throw conflict("An account already uses this email. Sign in with it, then open this page again.", "ACCOUNT_EXISTS");
   const userId = user?.id ?? existing?.id ?? newId("usr");
+  // One batch is one transaction. Every write is conditional on this user being the first administrator, so a
+  // request that loses a race writes nothing: no second administrator, store, payment method or audit entry.
+  const IS_ADMIN = `EXISTS (SELECT 1 FROM admin_members WHERE user_id = ?2 AND role_id = 'role_super_admin')`;
+  const storeId = newId("str");
+  const storeSlug = `store-${storeId.slice(4, 10)}`;
+  const contactEmail = account?.email ?? user!.email;
   const [, granted] = await db.batch([
     account
       ? db.stmt(
@@ -167,18 +173,21 @@ auth.post("/admin-setup", async (c) => {
           userId, account.email, account.fullName, await hashPassword(c.env, account.password), now)
       : db.stmt("SELECT 1"),
     db.stmt(`INSERT INTO admin_members (user_id, role_id, granted_by, created_at) SELECT ?1, 'role_super_admin', ?1, ?2 WHERE ${FIRST}`, userId, now),
+    // Single-vendor: the first administrator owns the one store. It is approved immediately; there is no onboarding.
+    db.stmt(
+      `INSERT INTO seller_stores (id, owner_id, name, slug, description, status, business_type, district, area, business_phone, business_email, support_phone, support_email, is_open, return_window_days, handling_days, approved_at, created_at, updated_at)
+       SELECT ?1, ?2, 'IoT Store', ?3, 'Electronics, IoT and robotics store.', 'approved', 'individual', '', '', '', ?4, '', ?4, 1, 7, 2, ?5, ?5, ?5 WHERE ${IS_ADMIN}`,
+      storeId, userId, storeSlug, contactEmail, now),
+    db.stmt(
+      `INSERT INTO seller_payment_methods (id, store_id, method, account_type, account_name, account_number, instructions, requires_reference, is_enabled, created_at, updated_at)
+       SELECT ?1, ?2, 'cod', 'none', '', '', 'Pay the courier when your parcel arrives.', 0, 1, ?3, ?3 WHERE ${IS_ADMIN.replace("?2", "?4")}`,
+      newId("paym"), storeId, now, userId),
+    db.stmt(
+      `INSERT INTO admin_audit_logs (id, actor_id, action, target_type, target_id, summary, metadata, ip_hash, created_at)
+       SELECT ?1, ?2, 'security.admin_bootstrap', 'user', ?2, ?3, '{}', ?4, ?5 WHERE ${IS_ADMIN}`,
+      newId("aud"), userId, `${contactEmail} became the first super administrator`.slice(0, 300), c.var.ipHash, now),
   ]);
   if (!granted!.meta.changes) throw exists();
-  // Single-vendor: the first administrator owns the one store. It is approved immediately; there is no onboarding.
-  const storeId = newId("str");
-  const storeSlug = `store-${storeId.slice(4, 10)}`;
-  await db.batch([
-    db.stmt("INSERT INTO seller_stores (id, owner_id, name, slug, description, status, business_type, district, area, business_phone, business_email, support_phone, support_email, is_open, return_window_days, handling_days, approved_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      storeId, userId, "IoT Store", storeSlug, "Electronics, IoT and robotics store.", "approved", "individual", "", "", "", account?.email ?? user!.email, "", account?.email ?? user!.email, 1, 7, 2, now, now, now),
-    db.stmt("INSERT INTO seller_payment_methods (id, store_id, method, account_type, account_name, account_number, instructions, requires_reference, is_enabled, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-      newId("paym"), storeId, "cod", "none", "", "", "Pay the courier when your parcel arrives.", 0, 1, now, now),
-    auditStmt(c, "security.admin_bootstrap", "user", userId, `${account?.email ?? user!.email} became the first super administrator`),
-  ]);
   if (!user) await createSession(c, userId);
   return c.json({ ok: true });
 });

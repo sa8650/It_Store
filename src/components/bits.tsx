@@ -13,11 +13,12 @@ const ICONS: Record<string, LucideIcon> = { antenna: Antenna, "audio-lines": Aud
 export const CATEGORY_ICONS = Object.keys(ICONS);
 export function CategoryIcon({ name, className }: { name: string; className?: string }) { const Icon = ICONS[name] ?? Cpu; return <Icon className={className} aria-hidden />; }
 
+/** Chip package with four pins and a pin-1 marker. Colours come from the theme, so it reads on paper and on graphite. */
 export const Mark = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-    <path fill="currentColor" d="M9 3h14a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6Z" />
-    <g fill="none" stroke="var(--brand-ink)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M10 9.5v13" /><path d="M10 16h5.5l4-5" /><path d="M15.5 16l4 5" /></g>
-    <g fill="var(--brand-ink)"><circle cx="21.5" cy="9.6" r="2.3" /><circle cx="21.5" cy="22.4" r="2.3" /></g>
+    <g stroke="var(--ink)" strokeWidth="2.2" strokeLinecap="round"><path d="M12 2.5v5M16 2.5v5M20 2.5v5M12 24.5v5M16 24.5v5M20 24.5v5M2.5 12h5M2.5 16h5M2.5 20h5M24.5 12h5M24.5 16h5M24.5 20h5" /></g>
+    <rect x="7" y="7" width="18" height="18" rx="1.5" fill="var(--ink)" />
+    <circle cx="11.5" cy="11.5" r="1.9" fill="var(--brand)" />
   </svg>
 );
 
@@ -109,7 +110,7 @@ export function WishButton({ productId, wished, className, withLabel }: { produc
 export function Price({ price, listPrice, discount, large }: { price: number; listPrice: number; discount?: number; large?: boolean }) {
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
-      <span className={cx("font-semibold", large ? "text-2xl" : "text-[1.05rem]")}>{money(price)}</span>
+      <span className={cx("font-mono font-semibold tracking-tight", large ? "text-2xl" : "text-[1.02rem]")}>{money(price)}</span>
       {listPrice > price && <><s className={cx("text-muted", large ? "text-sm" : "text-sm")}><span className="sr-only">Regular price </span>{money(listPrice)}</s>{discount ? <span className={cx("font-medium text-copper", large ? "text-sm" : "text-sm")}>{discount}% off</span> : null}</>}
     </span>
   );
@@ -119,12 +120,12 @@ export function ProductTile({ p, eager }: { p: ProductCard; eager?: boolean }) {
   const gone = p.stock <= 0 || !p.storeOpen;
   return (
     <article className="group relative flex min-w-0 flex-col">
-      <div className="relative overflow-hidden rounded-box border bg-white">
+      <div className="relative overflow-hidden rounded-box border border-line-strong bg-surface transition-colors group-hover:border-ink">
         <Photo src={p.image} alt="" eager={eager} contain className={cx("aspect-square w-full p-2 transition-transform duration-200 group-hover:scale-[1.03]", gone && "opacity-55")} />
         {gone ? <Badge className="absolute bottom-2 left-2">{p.stock <= 0 ? "Out of stock" : "Store closed"}</Badge> : p.condition !== "new" ? <Badge className="absolute bottom-2 left-2">{CONDITION_LABEL[p.condition]}</Badge> : null}
       </div>
       <div className="flex min-w-0 flex-1 flex-col pt-2.5">
-        <h3 className="line-clamp-2 text-[0.95rem] font-medium [overflow-wrap:anywhere]"><Link to={`/product/${p.slug}`} className="after:absolute after:inset-0 after:z-[1] hover:underline">{p.name}</Link></h3>
+        <h3 className="line-clamp-2 text-[1rem] leading-snug font-medium [overflow-wrap:anywhere]"><Link to={`/product/${p.slug}`} className="after:absolute after:inset-0 after:z-[1] hover:underline">{p.name}</Link></h3>
         {p.specs.length > 0 && <p className="mt-1 truncate font-mono text-xs text-muted">{p.specs.join(" / ")}</p>}
         <div className="mt-1.5"><Price price={p.price} listPrice={p.listPrice} discount={p.discountPercent} /></div>
         <div className="mt-auto flex flex-wrap items-center gap-x-2 pt-1 text-sm text-muted">{p.ratingCount > 0 && <Stars value={p.ratingAvg} count={p.ratingCount} />}</div>

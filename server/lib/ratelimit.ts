@@ -10,7 +10,6 @@ const LIMITS = {
   otp_cooldown: { ip: [30, 60 * MINUTE], subject: [1, MINUTE] },
   otp_send: { ip: [15, 60 * MINUTE], subject: [5, 60 * MINUTE] },
   otp_verify: { ip: [40, 15 * MINUTE], subject: [10, 15 * MINUTE] },
-  admin_setup: { ip: [5, 60 * MINUTE], subject: [5, 60 * MINUTE] },
   checkout: { ip: [30, 10 * MINUTE], subject: [12, 10 * MINUTE] },
   order_lookup: { ip: [20, 15 * MINUTE], subject: [8, 15 * MINUTE] },
   coupon: { ip: [60, 15 * MINUTE], subject: [20, 15 * MINUTE] },
