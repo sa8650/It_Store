@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { hasPermission } from "../../../shared/domain";
 import { isArea, isDistrict } from "../../../shared/locations";
 import type { AppEnv, Ctx } from "../../env";
 import { newId } from "../../lib/crypto";
@@ -7,8 +8,8 @@ import { background } from "../../lib/email";
 import { badRequest, conflict, isConstraintError, notFound } from "../../lib/errors";
 import { assertOwnAssets, deleteUnusedAssets, mediaUrl } from "../../lib/media";
 import { notifyStmt } from "../../lib/notify";
-import { requireApprovedStore, requireStore } from "../../lib/session";
-import { getSettings } from "../../lib/settings";
+import { requireApprovedStore, requirePermission, requireStore } from "../../lib/session";
+import { clearSettingsCache, getSettings, saveSettings } from "../../lib/settings";
 import { dateMs, id, minor, optionalEmail, optionalPhone, optionalText, phone, readBody, text, z } from "../../lib/validate";
 import { dayIndex, dayStart, recomputeStore } from "../../services/ranking";
 import { ORDER_GROUPS } from "./orders";
@@ -31,7 +32,7 @@ store.get("/overview", async (c) => {
               (SELECT COUNT(*) FROM product_variants v JOIN product_inventory i ON i.variant_id = v.id JOIN products p ON p.id = v.product_id WHERE v.store_id = ?1 AND v.is_active = 1 AND p.status = 'published' AND i.on_hand - i.reserved <= i.low_stock_threshold) lowStock,
               (SELECT COALESCE(SUM(seller_unread), 0) FROM conversations WHERE store_id = ?1) unreadMessages, (SELECT follower_count FROM seller_stores WHERE id = ?1) followers, (SELECT logo_asset_id IS NOT NULL FROM seller_stores WHERE id = ?1) hasLogo, (SELECT return_policy <> '' FROM seller_stores WHERE id = ?1) hasReturnPolicy,
               (SELECT COUNT(*) FROM product_questions q JOIN products p ON p.id = q.product_id WHERE p.store_id = ?1 AND q.parent_id IS NULL AND q.kind = 'question' AND q.status = 'visible' AND NOT EXISTS (SELECT 1 FROM product_questions r WHERE r.parent_id = q.id AND r.is_seller = 1)) unansweredQuestions`, user.storeId),
-    db.stmt("SELECT o.id, i.id invoiceId, o.status, o.customer_name customerName, o.total_minor total, o.created_at createdAt, p.method paymentMethod FROM orders o JOIN invoices i ON i.order_id = o.id JOIN payments p ON p.order_id = o.id WHERE o.store_id = ? ORDER BY o.created_at DESC LIMIT 6", user.storeId),
+    db.stmt("SELECT o.id, i.id invoiceId, o.status, o.customer_name customerName, o.total_minor total, o.created_at createdAt, p.method paymentMethod, COALESCE(json_extract(p.account_snapshot, '$.name'), '') methodName FROM orders o JOIN invoices i ON i.order_id = o.id JOIN payments p ON p.order_id = o.id WHERE o.store_id = ? ORDER BY o.created_at DESC LIMIT 6", user.storeId),
     db.stmt("SELECT score, tier, confidence, completed_orders, breakdown FROM seller_rankings WHERE store_id = ?", user.storeId),
   );
   const r = rank[0];
@@ -45,12 +46,22 @@ store.get("/store", async (c) => {
   const [rows, collections] = await c.var.db.many<[Record<string, unknown>, Record<string, unknown> & { items: string }]>(
     c.var.db.stmt(
       `SELECT s.id, s.name, s.slug, s.description, s.status, s.status_reason statusReason, s.district, s.area, s.business_address businessAddress, s.support_phone supportPhone, s.support_email supportEmail, s.show_support_contact showSupportContact, s.announcement, s.is_open isOpen, s.closed_message closedMessage,
-              s.return_policy returnPolicy, s.return_window_days returnWindowDays, s.shipping_policy shippingPolicy, s.handling_days handlingDays, s.logo_asset_id logoAssetId, s.banner_asset_id bannerAssetId, l.object_key logo_key, b.object_key banner_key, s.is_business_verified isBusinessVerified, s.approved_at approvedAt, s.follower_count followers
-       FROM seller_stores s LEFT JOIN media_assets l ON l.id = s.logo_asset_id LEFT JOIN media_assets b ON b.id = s.banner_asset_id WHERE s.id = ?`, user.storeId),
+              s.return_policy returnPolicy, s.return_window_days returnWindowDays, s.shipping_policy shippingPolicy, s.handling_days handlingDays, s.logo_asset_id logoAssetId, l.object_key logo_key, s.is_business_verified isBusinessVerified, s.approved_at approvedAt, s.follower_count followers
+       FROM seller_stores s LEFT JOIN media_assets l ON l.id = s.logo_asset_id WHERE s.id = ?`, user.storeId),
     c.var.db.stmt("SELECT c.id, c.name, (SELECT json_group_array(product_id) FROM (SELECT product_id FROM store_collection_items WHERE collection_id = c.id ORDER BY position)) items FROM store_collections c WHERE c.store_id = ? ORDER BY c.position, c.created_at", user.storeId),
   );
-  const { logo_key, banner_key, ...row } = rows[0]!;
-  return c.json({ ...row, logo: mediaUrl(logo_key as string | null), banner: mediaUrl(banner_key as string | null), collections: collections.map((x) => ({ ...x, items: JSON.parse(x.items) as string[] })), maxReturnDays: (await getSettings(c.var.db)).policy.maxReturnDays });
+  const { logo_key, ...row } = rows[0]!;
+  const settings = await getSettings(c.var.db);
+  // Homepage search text is site-wide, so only people with settings access see and change it.
+  const seo = hasPermission(user.permissions, "settings.manage") ? { homeTitle: settings.seo.homeTitle, homeDescription: settings.seo.homeDescription } : null;
+  return c.json({ ...row, logo: mediaUrl(logo_key as string | null), collections: collections.map((x) => ({ ...x, items: JSON.parse(x.items) as string[] })), maxReturnDays: settings.policy.maxReturnDays, seo });
+});
+
+store.put("/store/seo", async (c) => {
+  const user = requirePermission(c, "settings.manage");
+  const body = await readBody(c, z.object({ homeTitle: text("Homepage title", 5, 120), homeDescription: text("Homepage description", 20, 300) }));
+  await saveSettings(c.var.db, "seo", body, user.id);
+  return c.json({ ok: true });
 });
 
 store.patch("/store", async (c) => {
@@ -58,14 +69,16 @@ store.patch("/store", async (c) => {
   const { policy } = await getSettings(c.var.db);
   const body = await readBody(c, z.object({
     name: text("Store name", 2, 80).optional(), description: text("Description", 20, 1500), announcement: optionalText(280), isOpen: z.boolean(), closedMessage: optionalText(200), returnPolicy: optionalText(3000), shippingPolicy: optionalText(3000),
-    returnWindowDays: z.number().int().min(0).max(policy.maxReturnDays, `The store allows at most ${policy.maxReturnDays} days.`), handlingDays: z.number().int().min(0).max(30), supportPhone: optionalPhone, supportEmail: optionalEmail, showSupportContact: z.boolean(), logoAssetId: id.nullish(), bannerAssetId: id.nullish(),
+    returnWindowDays: z.number().int().min(0).max(policy.maxReturnDays, `The store allows at most ${policy.maxReturnDays} days.`), handlingDays: z.number().int().min(0).max(30), businessAddress: optionalText(200),
+    supportPhone: optionalPhone, supportEmail: optionalEmail, showSupportContact: z.boolean(), logoAssetId: id.nullish(),
   }));
-  await assertOwnAssets(c, [body.logoAssetId, body.bannerAssetId], ["store"]);
-  const replaced = await c.var.db.one<{ logo_asset_id: string | null; banner_asset_id: string | null }>("SELECT logo_asset_id, banner_asset_id FROM seller_stores WHERE id = ?", user.storeId);
+  await assertOwnAssets(c, [body.logoAssetId], ["store"]);
+  const replaced = await c.var.db.one<{ logo_asset_id: string | null }>("SELECT logo_asset_id FROM seller_stores WHERE id = ?", user.storeId);
   await c.var.db.run(
-    "UPDATE seller_stores SET name = COALESCE(?, name), description = ?, announcement = ?, is_open = ?, closed_message = ?, return_policy = ?, shipping_policy = ?, return_window_days = ?, handling_days = ?, support_phone = ?, support_email = ?, show_support_contact = ?, logo_asset_id = ?, banner_asset_id = ?, updated_at = ? WHERE id = ?",
-    body.name ?? null, body.description, body.announcement, body.isOpen, body.closedMessage, body.returnPolicy, body.shippingPolicy, body.returnWindowDays, body.handlingDays, body.supportPhone, body.supportEmail, body.showSupportContact, body.logoAssetId ?? null, body.bannerAssetId ?? null, Date.now(), user.storeId);
-  await deleteUnusedAssets(c, [replaced?.logo_asset_id, replaced?.banner_asset_id]);
+    "UPDATE seller_stores SET name = COALESCE(?, name), description = ?, announcement = ?, is_open = ?, closed_message = ?, return_policy = ?, shipping_policy = ?, return_window_days = ?, handling_days = ?, business_address = ?, support_phone = ?, support_email = ?, show_support_contact = ?, logo_asset_id = ?, updated_at = ? WHERE id = ?",
+    body.name ?? null, body.description, body.announcement, body.isOpen, body.closedMessage, body.returnPolicy, body.shippingPolicy, body.returnWindowDays, body.handlingDays, body.businessAddress, body.supportPhone, body.supportEmail, body.showSupportContact, body.logoAssetId ?? null, Date.now(), user.storeId);
+  clearSettingsCache();
+  await deleteUnusedAssets(c, [replaced?.logo_asset_id]);
   return c.json({ ok: true });
 });
 
@@ -145,11 +158,23 @@ store.delete("/shipping/:id", async (c) => {
 
 store.get("/payment-methods", async (c) => {
   const { storeId } = requireApprovedStore(c, "store.manage");
-  const [methods, cod] = await c.var.db.many<[{ method: string; accountType: string; accountName: string; accountNumber: string; instructions: string; requiresReference: number; isEnabled: number }, { mode: string; minor: number }]>(
+  const [methods, cod, custom] = await c.var.db.many<[
+    { method: string; accountType: string; accountName: string; accountNumber: string; instructions: string; requiresReference: number; isEnabled: number },
+    { mode: string; minor: number },
+    CustomMethodRow,
+  ]>(
     c.var.db.stmt("SELECT method, account_type accountType, account_name accountName, account_number accountNumber, instructions, requires_reference requiresReference, is_enabled isEnabled FROM seller_payment_methods WHERE store_id = ?", storeId),
     c.var.db.stmt("SELECT cod_advance_mode mode, cod_advance_minor minor FROM seller_stores WHERE id = ?", storeId),
+    c.var.db.stmt(`SELECT id, name, account_type accountType, account_name accountName, account_number accountNumber, instructions, requires_reference requiresReference, is_enabled isEnabled, position FROM custom_payment_methods WHERE store_id = ? ORDER BY position, created_at`, storeId),
   );
-  return c.json({ methods, codAdvance: { mode: cod[0]!.mode, minor: cod[0]!.minor } });
+  return c.json({ methods, custom: custom.map(customMethodView), codAdvance: { mode: cod[0]!.mode, minor: cod[0]!.minor } });
+});
+// Registered before /payment-methods/:method, which would otherwise match "reorder".
+store.put("/payment-methods/reorder", async (c) => {
+  const { storeId } = requireApprovedStore(c, "store.manage");
+  const { ids } = await readBody(c, z.object({ ids: z.array(id).max(CUSTOM_METHOD_LIMIT) }));
+  if (ids.length) await c.var.db.batch(ids.map((methodId, i) => c.var.db.stmt("UPDATE custom_payment_methods SET position = ? WHERE id = ? AND store_id = ?", i + 1, methodId, storeId)));
+  return c.json({ ok: true });
 });
 store.put("/payment-methods/:method", async (c) => {
   const user = requireApprovedStore(c, "store.manage");
@@ -176,6 +201,55 @@ store.put("/payment-methods/:method", async (c) => {
     ...(cod ? [c.var.db.stmt("UPDATE seller_stores SET cod_advance_mode = ?, cod_advance_minor = ?, updated_at = ? WHERE id = ?", advance.advanceMode, advance.advanceMinor, now, user.storeId)] : []),
   ];
   await c.var.db.batch(statements);
+  return c.json({ ok: true });
+});
+
+// The store's own payment methods. Each one keeps its details on every order it is used for.
+
+interface CustomMethodRow { id: string; name: string; accountType: string; accountName: string; accountNumber: string; instructions: string; requiresReference: number; isEnabled: number; position: number }
+const customMethodView = (m: CustomMethodRow) => ({ ...m, requiresReference: Boolean(m.requiresReference), isEnabled: Boolean(m.isEnabled) });
+const CUSTOM_METHOD_LIMIT = 10;
+const customMethodBody = z.object({
+  name: text("Name", 2, 40),
+  accountType: z.enum(["personal", "merchant", "agent"]),
+  accountName: text("Account name", 2, 80),
+  accountNumber: text("Account number", 3, 40),
+  instructions: optionalText(600),
+  requiresReference: z.boolean(),
+  isEnabled: z.boolean(),
+});
+const methodSlug = (name: string): string => name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "method";
+
+async function saveCustomMethod(c: Ctx, methodId: string | null): Promise<string> {
+  const user = requireApprovedStore(c, "store.manage");
+  const body = await readBody(c, customMethodBody);
+  const { db } = c.var;
+  if (methodId && !(await db.one("SELECT 1 FROM custom_payment_methods WHERE id = ? AND store_id = ?", methodId, user.storeId))) throw notFound("Payment method");
+  if (!methodId && (await db.one<{ n: number }>("SELECT COUNT(*) n FROM custom_payment_methods WHERE store_id = ?", user.storeId))!.n >= CUSTOM_METHOD_LIMIT) throw badRequest(`You can add up to ${CUSTOM_METHOD_LIMIT} payment methods.`);
+  const slug = methodSlug(body.name);
+  if (await db.one("SELECT 1 FROM custom_payment_methods WHERE store_id = ? AND slug = ? AND id <> ?", user.storeId, slug, methodId ?? "")) throw conflict("You already have a payment method with this name.", "DUPLICATE_METHOD", { fields: { name: "You already have a payment method with this name." } });
+  const now = Date.now();
+  if (methodId) {
+    await db.run(
+      "UPDATE custom_payment_methods SET name = ?, slug = ?, account_type = ?, account_name = ?, account_number = ?, instructions = ?, requires_reference = ?, is_enabled = ?, updated_at = ? WHERE id = ? AND store_id = ?",
+      body.name, slug, body.accountType, body.accountName, body.accountNumber, body.instructions, body.requiresReference, body.isEnabled, now, methodId, user.storeId);
+    return methodId;
+  }
+  const target = newId("cpm");
+  await db.run(
+    "INSERT INTO custom_payment_methods (id, store_id, name, slug, account_type, account_name, account_number, instructions, requires_reference, is_enabled, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(position), 0) + 1 FROM custom_payment_methods WHERE store_id = ?),?,?)",
+    target, user.storeId, body.name, slug, body.accountType, body.accountName, body.accountNumber, body.instructions, body.requiresReference, body.isEnabled, user.storeId, now, now);
+  return target;
+}
+store.post("/payment-methods/custom", async (c) => c.json({ id: await saveCustomMethod(c, null) }, 201));
+store.put("/payment-methods/custom/:id", async (c) => c.json({ id: await saveCustomMethod(c, c.req.param("id")) }));
+store.delete("/payment-methods/custom/:id", async (c) => {
+  const { storeId } = requireApprovedStore(c, "store.manage");
+  const methodId = c.req.param("id");
+  if (!(await c.var.db.one("SELECT 1 FROM custom_payment_methods WHERE id = ? AND store_id = ?", methodId, storeId))) throw notFound("Payment method");
+  // Orders keep their own copy of the details, but the link to the method must stay intact, so a used method is only switched off.
+  if (await c.var.db.one("SELECT 1 FROM payments WHERE custom_method_id = ?", methodId)) throw conflict("Orders already use this payment method, so it cannot be deleted. Turn it off instead.", "METHOD_IN_USE");
+  await c.var.db.run("DELETE FROM custom_payment_methods WHERE id = ? AND store_id = ?", methodId, storeId);
   return c.json({ ok: true });
 });
 

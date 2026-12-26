@@ -1,7 +1,7 @@
 import { Check, ExternalLink, FileText, Printer } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { ORDER_STATUS_LABEL, PAYMENT_METHOD_LABEL, RETURN_REASONS, TRACK_STEPS } from "../../shared/domain";
+import { ORDER_STATUS_LABEL, paymentMethodName, RETURN_REASONS, TRACK_STEPS } from "../../shared/domain";
 import { count, date, dateTime, money } from "../lib/format";
 import type { OrderView } from "../lib/types";
 import { humanize, Photo, Status } from "./bits";
@@ -60,7 +60,7 @@ export function PaymentFacts({ o }: { o: OrderView }) {
   const advance = o.payment.advance;
   const due = (advance?.minor ?? 0) > 0;
   return <Facts items={[
-    ["Method", PAYMENT_METHOD_LABEL[o.payment.method]],
+    ["Method", paymentMethodName(o.payment.method, o.payment.account?.name)],
     ["Status", <Status key="s" kind="payment" value={o.payment.status} />],
     ...(due ? [["Advance now", money(advance!.minor)], ["Advance status", ADVANCE_LABEL[advance!.status] ?? advance!.status], ["Remaining on delivery", money(advance!.status === "verified" ? o.total - advance!.minor : o.total)]] as [string, ReactNode][] : []),
     ["Transaction ID", o.payment.reference && <span className="font-mono">{o.payment.reference}</span>],
@@ -91,7 +91,7 @@ export function InvoicePaper({ o, site }: { o: OrderView; site: string }) {
   return (
     <div className="hidden bg-white p-2 text-[12px] leading-normal text-black print:block">
       <div className="flex justify-between border-b border-black pb-3"><div><p className="text-xl font-semibold">Invoice</p><p className="font-mono">{o.invoiceId}</p><p>Issued {date(o.issuedAt)}</p></div><div className="text-right"><p className="text-base font-semibold">{o.store.name}</p><p>{o.store.address}</p><p>{o.store.district}</p><p>Sold through {site}</p></div></div>
-      <div className="grid grid-cols-2 gap-6 py-3"><div><p className="font-semibold">Deliver to</p><p>{o.customer.name}, {o.customer.phone}</p><p>{o.address.line}</p><p>{o.address.area}, {o.address.district} {o.address.postalCode}</p></div><div><p className="font-semibold">Payment</p><p>{PAYMENT_METHOD_LABEL[o.payment.method]}</p><p>{o.payment.reference}</p><p>Order status: {ORDER_STATUS_LABEL[o.status]}</p></div></div>
+      <div className="grid grid-cols-2 gap-6 py-3"><div><p className="font-semibold">Deliver to</p><p>{o.customer.name}, {o.customer.phone}</p><p>{o.address.line}</p><p>{o.address.area}, {o.address.district} {o.address.postalCode}</p></div><div><p className="font-semibold">Payment</p><p>{paymentMethodName(o.payment.method, o.payment.account?.name)}</p><p>{o.payment.reference}</p><p>Order status: {ORDER_STATUS_LABEL[o.status]}</p></div></div>
       <table className="w-full border-collapse text-left"><thead><tr className="border-b border-black">{["Item", "SKU", "Qty", "Price", "Amount"].map((h, i) => <th key={h} className={cx("py-1.5", i > 1 && "text-right")}>{h}</th>)}</tr></thead><tbody>{o.items.map((i) => <tr key={i.id} className="border-b border-gray-300"><td className="py-1.5 pr-2">{i.name}{i.variantName && `, ${i.variantName}`}{i.warranty && <span className="block text-[11px]">Warranty: {i.warranty}</span>}</td><td className="py-1.5 font-mono">{i.sku}</td><td className="py-1.5 text-right">{i.quantity}</td><td className="py-1.5 text-right">{money(i.unitPrice)}</td><td className="py-1.5 text-right">{money(i.lineTotal)}</td></tr>)}</tbody></table>
       <div className="mt-3 ml-auto w-56"><OrderTotals o={o} /></div>
       <p className="mt-6">Keep this invoice for returns and warranty. {count(o.itemCount, "item")} in this order.</p>

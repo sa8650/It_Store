@@ -1,10 +1,10 @@
-import { Plus, Ticket, Truck } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Ticket, Truck } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "../../../shared/domain";
 import { LOCATIONS } from "../../../shared/locations";
 import { areaOptions, districtOptions, OneImage } from "../../components/bits";
-import { Badge, Button, Dialog, Empty, FormError, Input, Load, Note, PageHead, Panel, Select, Switch, Table, Tabs, Textarea, Tick, useAction, useAsk, useForm, useToast } from "../../components/ui";
+import { Badge, Button, Dialog, Empty, FormError, IconButton, Input, Load, PageHead, Panel, Select, Switch, Table, Tabs, Textarea, Tick, useAction, useAsk, useForm, useToast } from "../../components/ui";
 import { api, query } from "../../lib/api";
 import { count, date, dayToMs, days, fromMinor, money, msToDay, toMinor } from "../../lib/format";
 import { useApi, useDebounced, useTitle } from "../../lib/hooks";
@@ -199,27 +199,116 @@ function MethodForm({ method, saved, codAdvance, done }: { method: PaymentMethod
 }
 export function Payments() {
   useTitle("Payment methods");
-  const list = useApi<{ methods: Method[]; codAdvance: CodAdvance }>("/seller/payment-methods");
-  return <div className="max-w-3xl"><PageHead title="Payment methods">Customers pay you directly. Check each transaction ID in your wallet app before you confirm the payment.</PageHead><Load of={list}>{(d) => <div className="space-y-5">{(["cod", "bkash", "nagad", "rocket"] as const).map((m) => <MethodForm key={m} method={m} saved={d.methods.find((x) => x.method === m)} codAdvance={d.codAdvance} done={list.reload} />)}</div>}</Load></div>;
+  const list = useApi<{ methods: Method[]; custom: CustomMethod[]; codAdvance: CodAdvance }>("/seller/payment-methods");
+  return <div className="max-w-3xl"><PageHead title="Payment methods">Customers pay you directly. Check each transaction ID in your wallet app before you confirm the payment.</PageHead><Load of={list}>{(d) => <div className="space-y-5">{(["cod", "bkash", "nagad", "rocket"] as const).map((m) => <MethodForm key={m} method={m} saved={d.methods.find((x) => x.method === m)} codAdvance={d.codAdvance} done={list.reload} />)}<CustomMethods methods={d.custom} done={list.reload} /></div>}</Load></div>;
+}
+
+/** A store's own payment method (a wallet or bank account that is not one of the four above). */
+interface CustomMethod { id: string; name: string; accountType: string; accountName: string; accountNumber: string; instructions: string; requiresReference: boolean; isEnabled: boolean; position: number }
+const MAX_CUSTOM_METHODS = 10;
+const customBody = (m: CustomMethod, change: Partial<CustomMethod> = {}) => ({ name: m.name, accountType: m.accountType, accountName: m.accountName, accountNumber: m.accountNumber, instructions: m.instructions, requiresReference: m.requiresReference, isEnabled: m.isEnabled, ...change });
+
+function CustomMethodDialog({ item, onClose, done }: { item: CustomMethod | null; onClose: () => void; done: Done }) {
+  const toast = useToast();
+  const form = useForm({ name: item?.name ?? "", accountType: item?.accountType ?? "personal", accountName: item?.accountName ?? "", accountNumber: item?.accountNumber ?? "", instructions: item?.instructions ?? "", requiresReference: item ? item.requiresReference : true, isEnabled: item ? item.isEnabled : true });
+  const v = form.values;
+  return (
+    <Dialog open onClose={onClose} title={item ? `Edit ${item.name}` : "Add Payment Method"} wide>
+      <form className="space-y-4" onSubmit={form.submit(async (x) => {
+        const body = { name: x.name, accountType: x.accountType, accountName: x.accountName, accountNumber: x.accountNumber, instructions: x.instructions, requiresReference: x.requiresReference, isEnabled: x.isEnabled };
+        await (item ? api.put(`/seller/payment-methods/custom/${item.id}`, body) : api.post("/seller/payment-methods/custom", body));
+        toast(`${x.name} saved`); await done(); onClose();
+      })}>
+        <FormError message={form.message} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="Method name" placeholder="Upay" hint="Shown to customers at checkout." {...form.text("name")} />
+          <Select label="Account type" options={{ personal: "Personal", merchant: "Merchant", agent: "Agent" }} {...form.text("accountType")} />
+          <Input label="Account name" {...form.text("accountName")} />
+          <Input label="Account number" type="tel" inputMode="tel" {...form.text("accountNumber")} />
+        </div>
+        <Textarea label="Instructions" optional rows={2} placeholder="Use Send Money, not Payment." {...form.text("instructions")} />
+        <Tick checked={v.requiresReference} onChange={(e) => form.set("requiresReference", e.target.checked)} hint="Otherwise customers can send it later from the order page.">Ask for the transaction ID at checkout</Tick>
+        <Switch label="Offer at checkout" checked={v.isEnabled} onChange={(x) => form.set("isEnabled", x)} />
+        <div className="flex justify-end gap-2"><Button tone="quiet" onClick={onClose}>Cancel</Button><Button type="submit" tone="primary" busy={form.busy}>Save payment method</Button></div>
+      </form>
+    </Dialog>
+  );
+}
+function CustomMethods({ methods, done }: { methods: CustomMethod[]; done: Done }) {
+  const [edit, setEdit] = useState<CustomMethod | "new" | null>(null);
+  const [busy, run] = useAction();
+  const ask = useAsk();
+  const toast = useToast();
+  const move = (index: number, dir: -1 | 1) => {
+    const j = index + dir;
+    if (j < 0 || j >= methods.length) return;
+    const order = methods.map((m) => m.id);
+    [order[index], order[j]] = [order[j]!, order[index]!];
+    void run(async () => { await api.put("/seller/payment-methods/reorder", { ids: order }); await done(); });
+  };
+  const toggle = (m: CustomMethod) => void run(async () => { await api.put(`/seller/payment-methods/custom/${m.id}`, customBody(m, { isEnabled: !m.isEnabled })); toast(m.isEnabled ? `${m.name} is off` : `${m.name} is on`); await done(); });
+  const remove = async (m: CustomMethod) => {
+    if ((await ask({ title: `Delete ${m.name}?`, body: "Orders already placed keep their payment details. A method that orders use cannot be deleted; turn it off instead.", confirm: "Delete", danger: true })) === null) return;
+    await run(async () => { await api.delete(`/seller/payment-methods/custom/${m.id}`); await done(); }, `${m.name} deleted`);
+  };
+  return (
+    <>
+      <Panel title="Other payment methods" action={<Button size="sm" tone="primary" icon={Plus} disabled={methods.length >= MAX_CUSTOM_METHODS} onClick={() => setEdit("new")}>Add Payment Method</Button>}>
+        {methods.length ? (
+          <ul className="divide-y">{methods.map((m, i) => (
+            <li key={m.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="font-medium">{m.name} {!m.isEnabled && <Badge tone="neutral">Off</Badge>}</p>
+                <p className="truncate text-sm text-muted">{m.accountName}, {m.accountNumber}{m.requiresReference ? " · asks for the transaction ID" : ""}</p>
+              </div>
+              <IconButton label={`Move ${m.name} up`} icon={ArrowUp} disabled={busy || i === 0} onClick={() => move(i, -1)} />
+              <IconButton label={`Move ${m.name} down`} icon={ArrowDown} disabled={busy || i === methods.length - 1} onClick={() => move(i, 1)} />
+              <Button size="sm" onClick={() => setEdit(m)}>Edit</Button>
+              <Button size="sm" tone="quiet" disabled={busy} onClick={() => toggle(m)}>{m.isEnabled ? "Turn off" : "Turn on"}</Button>
+              <Button size="sm" tone="quiet" disabled={busy} onClick={() => void remove(m)}>Delete</Button>
+            </li>
+          ))}</ul>
+        ) : <p className="text-muted">Add a wallet or bank account that is not listed above. Customers see it at checkout next to the other methods.</p>}
+      </Panel>
+      {edit && <CustomMethodDialog item={edit === "new" ? null : edit} onClose={() => setEdit(null)} done={done} />}
+    </>
+  );
 }
 
 // --------------------------------------------------------------- store page
 
-interface StoreData { id: string; name: string; slug: string; description: string; announcement: string; isOpen: number; closedMessage: string; returnPolicy: string; returnWindowDays: number; shippingPolicy: string; handlingDays: number; supportPhone: string; supportEmail: string; showSupportContact: number; logoAssetId: string | null; bannerAssetId: string | null; logo: string | null; banner: string | null; followers: number; maxReturnDays: number; collections: { id: string; name: string; items: string[] }[] }
+interface StoreData { id: string; name: string; slug: string; description: string; announcement: string; isOpen: number; closedMessage: string; returnPolicy: string; returnWindowDays: number; shippingPolicy: string; handlingDays: number; businessAddress: string; supportPhone: string; supportEmail: string; showSupportContact: number; logoAssetId: string | null; logo: string | null; followers: number; maxReturnDays: number; seo: { homeTitle: string; homeDescription: string } | null; collections: { id: string; name: string; items: string[] }[] }
 function StoreForm({ s, done }: { s: StoreData; done: Done }) {
   const toast = useToast();
+  const { refresh } = useSession();
   const [logo, setLogo] = useState(s.logoAssetId && s.logo ? { id: s.logoAssetId, url: s.logo } : null);
-  const [banner, setBanner] = useState(s.bannerAssetId && s.banner ? { id: s.bannerAssetId, url: s.banner } : null);
-  const form = useForm({ description: s.description, announcement: s.announcement, isOpen: Boolean(s.isOpen), closedMessage: s.closedMessage, returnPolicy: s.returnPolicy, returnWindowDays: String(s.returnWindowDays), shippingPolicy: s.shippingPolicy, handlingDays: String(s.handlingDays), supportPhone: s.supportPhone, supportEmail: s.supportEmail, showSupportContact: Boolean(s.showSupportContact) });
+  const form = useForm({ name: s.name, description: s.description, announcement: s.announcement, isOpen: Boolean(s.isOpen), closedMessage: s.closedMessage, businessAddress: s.businessAddress, supportPhone: s.supportPhone, supportEmail: s.supportEmail, showSupportContact: Boolean(s.showSupportContact), returnPolicy: s.returnPolicy, returnWindowDays: String(s.returnWindowDays), shippingPolicy: s.shippingPolicy, handlingDays: String(s.handlingDays) });
   const v = form.values;
   return (
-    <form className="space-y-5" onSubmit={form.submit(async (x) => { await api.patch("/seller/store", { ...x, returnWindowDays: whole(x.returnWindowDays, "The return period") ?? 0, handlingDays: whole(x.handlingDays, "Packing time") ?? 0, logoAssetId: logo?.id ?? null, bannerAssetId: banner?.id ?? null }); toast("Store page saved"); await done(); })}>
+    <form className="space-y-5" onSubmit={form.submit(async (x) => {
+      await api.patch("/seller/store", { ...x, returnWindowDays: whole(x.returnWindowDays, "The return period") ?? 0, handlingDays: whole(x.handlingDays, "Packing time") ?? 0, logoAssetId: logo?.id ?? null });
+      toast("Store settings saved");
+      await refresh(); // the header and footer show the new logo and name at once
+      await done();
+    })}>
       <FormError message={form.message} />
+      <Panel title="Brand identity"><div className="space-y-5"><OneImage purpose="store" label="Logo" hint="Square, at least 200 by 200 pixels. Until you add one, the default mark is shown." value={logo} onChange={setLogo} /><Input label="Store name" hint="Shown in the header, the footer and on search results." {...form.text("name")} /></div></Panel>
+      <Panel title="About"><div className="space-y-5"><Textarea label="About the store" {...form.text("description")} /><Input label="Announcement" optional placeholder="Parcels go out again on Saturday" hint="Shown at the top of your store page." {...form.text("announcement")} /></div></Panel>
+      <Panel title="Business details"><div className="space-y-4"><Input label="Office address" optional {...form.text("businessAddress")} /><div className="grid gap-4 sm:grid-cols-2"><Input label="Support phone" optional type="tel" {...form.text("supportPhone")} /><Input label="Support email" optional type="email" {...form.text("supportEmail")} /></div><Tick checked={v.showSupportContact} onChange={(e) => form.set("showSupportContact", e.target.checked)} hint="Customers with an order always see them on the order page.">Show these on my store page</Tick></div></Panel>
       <Panel title="Opening"><Switch label={v.isOpen ? "The store is open" : "The store is closed"} hint="While closed, customers see your products but cannot order." checked={v.isOpen} onChange={(x) => form.set("isOpen", x)} />{!v.isOpen && <div className="mt-4"><Input label="Message to customers" optional placeholder="Back on Sunday" {...form.text("closedMessage")} /></div>}</Panel>
-      <Panel title="Look"><div className="space-y-5"><OneImage purpose="store" label="Logo" hint="Square, at least 200 by 200 pixels." value={logo} onChange={setLogo} /><OneImage purpose="store" label="Cover photo" hint="Wide, about 1600 by 400 pixels. Your shop, workbench or products." shape="h-24 w-72 max-w-full" value={banner} onChange={setBanner} /><Textarea label="About the store" {...form.text("description")} /><Input label="Announcement" optional placeholder="Parcels go out again on Saturday" hint="Shown at the top of your store page." {...form.text("announcement")} /></div></Panel>
-      <Panel title="Returns and delivery"><div className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Input label="Return period" suffix="days" inputMode="numeric" hint={`0 to ${s.maxReturnDays} days after delivery.`} {...form.text("returnWindowDays")} /><Input label="Packing time" suffix="days" inputMode="numeric" hint="Orders you send later count as late." {...form.text("handlingDays")} /></div><Textarea label="Return rules" optional {...form.text("returnPolicy")} /><Textarea label="Delivery information" optional {...form.text("shippingPolicy")} /></div></Panel>
-      <Panel title="Contact"><div className="grid gap-4 sm:grid-cols-2"><Input label="Support phone" optional type="tel" {...form.text("supportPhone")} /><Input label="Support email" optional type="email" {...form.text("supportEmail")} /></div><div className="mt-4"><Tick checked={v.showSupportContact} onChange={(e) => form.set("showSupportContact", e.target.checked)} hint="Customers with an order always see them on the order page.">Show these on my store page</Tick></div></Panel>
-      <Button type="submit" tone="primary" size="lg" busy={form.busy}>Save store page</Button>
+      <Panel title="Policies and periods"><div className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Input label="Return period" suffix="days" inputMode="numeric" hint={`0 to ${s.maxReturnDays} days after delivery.`} {...form.text("returnWindowDays")} /><Input label="Packing time" suffix="days" inputMode="numeric" hint="Orders you send later count as late." {...form.text("handlingDays")} /></div><Textarea label="Return rules" optional {...form.text("returnPolicy")} /><Textarea label="Delivery information" optional {...form.text("shippingPolicy")} /></div></Panel>
+      <Button type="submit" tone="primary" size="lg" busy={form.busy}>Save store settings</Button>
+    </form>
+  );
+}
+function SearchForm({ seo, done }: { seo: StoreData["seo"]; done: Done }) {
+  const toast = useToast();
+  const form = useForm({ homeTitle: seo?.homeTitle ?? "", homeDescription: seo?.homeDescription ?? "" });
+  if (!seo) return <Panel title="Search results"><p className="text-muted">Only the owner, or someone with settings access, can change the homepage title and description that search engines show.</p></Panel>;
+  return (
+    <form className="space-y-4" onSubmit={form.submit(async (x) => { await api.put("/seller/store/seo", x); toast("Search results saved"); await done(); })}>
+      <FormError message={form.message} />
+      <Panel title="Search results"><div className="space-y-4"><Input label="Homepage title" hint={`${form.values.homeTitle.length} characters. About 60 are shown.`} {...form.text("homeTitle")} /><Textarea label="Homepage description" rows={2} hint={`${form.values.homeDescription.length} characters. About 155 are shown.`} {...form.text("homeDescription")} /><Button type="submit" tone="primary" busy={form.busy}>Save search results</Button></div></Panel>
     </form>
   );
 }
@@ -230,7 +319,7 @@ function CollectionDialog({ item, onClose, done }: { item: StoreData["collection
   return <Dialog open onClose={onClose} title={item ? "Edit collection" : "New collection"} wide><form className="space-y-4" onSubmit={form.submit(async (v) => { const body = { name: v.name, items: v.products.map((p) => p.id) }; await (item ? api.put(`/seller/collections/${item.id}`, body) : api.post("/seller/collections", body)); await done(); onClose(); })}><FormError message={form.message} /><Input label="Name" placeholder="Starter kits" {...form.text("name")} /><ProductPicker value={form.values.products.map((p) => ({ id: p.id, name: p.name || names.get(p.id) || "Hidden product" }))} onChange={(p) => form.patch({ products: p })} /><div className="flex justify-end gap-2"><Button tone="quiet" onClick={onClose}>Cancel</Button><Button type="submit" tone="primary" busy={form.busy}>Save collection</Button></div></form></Dialog>;
 }
 export function StoreSettings() {
-  useTitle("Store page");
+  useTitle("Store settings");
   const data = useApi<StoreData>("/seller/store");
   const [edit, setEdit] = useState<StoreData["collections"][number] | "new" | null>(null);
   const [busy, run] = useAction();
@@ -238,10 +327,10 @@ export function StoreSettings() {
   if (data.loading && !data.data) return <Load of={data}>{() => null}</Load>;
   return (
     <div className="max-w-3xl">
-      <PageHead title="Store page">Name, opening hours, returns and contact details shown to customers.</PageHead>
-      <Load of={data}>{(s) => <div className="space-y-8"><StoreForm s={s} done={data.reload} />
+      <PageHead title="Store settings">Your store's name, logo, contact details, policies and search results. Changes show across the site straight away.</PageHead>
+      <Load of={data}>{(s) => <div className="space-y-8"><StoreForm s={s} done={data.reload} /><SearchForm seo={s.seo} done={data.reload} />
         <Panel title="Collections" action={s.collections.length < 12 && <Button size="sm" icon={Plus} onClick={() => setEdit("new")}>New collection</Button>}>{s.collections.length ? <ul className="divide-y">{s.collections.map((c) => <li key={c.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"><span className="flex-1 font-medium">{c.name} <span className="font-normal text-muted">({count(c.items.length, "product")})</span></span><Button size="sm" onClick={() => setEdit(c)}>Edit</Button><Button size="sm" tone="quiet" disabled={busy} onClick={async () => { if ((await ask({ title: `Delete ${c.name}?`, body: "The products stay in your store.", confirm: "Delete", danger: true })) !== null) { await run(() => api.delete(`/seller/collections/${c.id}`)); await data.reload(); } }}>Delete</Button></li>)}</ul> : <p className="text-muted">Group products on your store page, for example starter kits or new arrivals.</p>}</Panel>
-        <Note>To change the store name or address, <Link to="/contact?category=account" className="underline">contact support</Link>.</Note></div>}</Load>
+</div>}</Load>
       {edit && <CollectionDialog item={edit === "new" ? null : edit} onClose={() => setEdit(null)} done={data.reload} />}
     </div>
   );

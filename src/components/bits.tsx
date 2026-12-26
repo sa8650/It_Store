@@ -43,7 +43,9 @@ export function Photo({ src, alt, className, eager, contain }: { src: string | n
   if (!src || broken === src) return <div className={cx("grid place-items-center bg-sunken text-muted", className)} role="img" aria-label={alt || "No image"}><ImageOff className="size-6 max-h-1/2 max-w-1/2 opacity-60" aria-hidden /></div>;
   return <img src={src} alt={alt} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" onError={() => setBroken(src)} className={cx("bg-white", contain ? "object-contain" : "object-cover", className)} />;
 }
-export function StoreLogo({ src, name, className }: { src: string | null; name: string; className?: string }) {
+/** The uploaded store logo. With no logo, `fallback` (the default mark) is shown, or the store's initial. */
+export function StoreLogo({ src, name, className, fallback }: { src: string | null; name: string; className?: string; fallback?: ReactNode }) {
+  if (!src && fallback) return <>{fallback}</>;
   return src ? <Photo src={src} alt="" className={cx("rounded-ctl border", className)} /> : <span aria-hidden className={cx("grid place-items-center rounded-ctl bg-brand-soft font-semibold text-brand", className)}>{name.slice(0, 1).toUpperCase()}</span>;
 }
 

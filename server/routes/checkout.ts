@@ -65,6 +65,9 @@ checkout.get("/checkout", async (c) => {
   const methods = quote.store ? await c.var.db.all<{ method: string }>(
     "SELECT method, account_type accountType, account_name accountName, account_number accountNumber, instructions, requires_reference requiresReference FROM seller_payment_methods WHERE store_id = ? AND is_enabled = 1 ORDER BY method <> 'cod', method", quote.store.id) : [];
   if (quote.store && !methods.some((m) => m.method === "cod")) methods.unshift({ method: "cod", accountType: "none", accountName: "", accountNumber: "", instructions: "", requiresReference: 0 } as { method: string });
+  // The store's own methods, after the built-in ones. Each is listed by its id.
+  const custom = quote.store ? await c.var.db.all<{ id: string; name: string; accountType: string; accountName: string; accountNumber: string; instructions: string; requiresReference: number }>(
+    "SELECT id, name, account_type accountType, account_name accountName, account_number accountNumber, instructions, requires_reference requiresReference FROM custom_payment_methods WHERE store_id = ? AND is_enabled = 1 ORDER BY position, created_at", quote.store.id) : [];
   // What the seller requires up front on a cash-on-delivery order, capped at half the total.
   let codAdvance = { mode: "none", amount: 0 };
   if (quote.store) {
@@ -74,12 +77,12 @@ checkout.get("/checkout", async (c) => {
     codAdvance = { mode: cfg.mode, amount: charged };
   }
   const { buyerKey: _, ...rest } = { buyerKey: "", ...quote };
-  return c.json({ quote: rest, methods, codAdvance });
+  return c.json({ quote: rest, methods: [...methods, ...custom.map((m) => ({ ...m, method: "custom" }))], codAdvance });
 });
 
 checkout.post("/checkout", async (c) => {
   const body = await readBody(c, z.object({
-    idempotencyKey: z.string().regex(/^[\w-]{16,64}$/), address: deliveryAddress, email: optionalEmail, service: z.enum(["standard", "express"]), paymentMethod: z.enum(["cod", "bkash", "nagad", "rocket"]),
+    idempotencyKey: z.string().regex(/^[\w-]{16,64}$/), address: deliveryAddress, email: optionalEmail, service: z.enum(["standard", "express"]), paymentMethod: z.enum(["cod", "bkash", "nagad", "rocket", "custom"]), customMethodId: z.string().max(40).default(""),
     transactionReference: z.string().trim().max(40).regex(/^[\w-]*$/, "Transaction IDs contain only letters and numbers.").optional().default(""), senderNumber: optionalPhone, expectedTotal: z.number().int().nonnegative(),
     advanceMethod: z.enum(["", "bkash", "nagad", "rocket"]).default(""),
     advanceReference: z.string().trim().max(40).regex(/^[\w-]*$/, "Transaction IDs contain only letters and numbers.").optional().default(""),

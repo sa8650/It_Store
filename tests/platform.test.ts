@@ -121,10 +121,24 @@ describe("administrator permissions", () => {
 
 describe("platform settings", () => {
   it("reach the public site, and reject bad values", async () => {
-    const { site } = await admin.ok("GET", "/admin/settings");
-    await admin.ok("PUT", "/admin/settings/site", { ...site, siteName: "Circuit Market" });
+    // Website settings reach the public site.
+    await admin.ok("PUT", "/admin/settings/site", { tagline: "Parts for makers" });
+    expect((await w.visitor().ok("GET", "/session")).site.tagline).toBe("Parts for makers");
+    // The store profile is the one source for the site name, so the store page changes it.
+    const store = await admin.ok("GET", "/seller/store");
+    await admin.ok("PATCH", "/seller/store", {
+      name: "Circuit Market", description: store.description, announcement: store.announcement, isOpen: Boolean(store.isOpen), closedMessage: store.closedMessage,
+      returnPolicy: store.returnPolicy, shippingPolicy: store.shippingPolicy, returnWindowDays: store.returnWindowDays, handlingDays: store.handlingDays,
+      businessAddress: "Road 5, Dhanmondi", supportPhone: "", supportEmail: "help@circuit.test", showSupportContact: true, logoAssetId: null,
+    });
+    const site = (await w.visitor().ok("GET", "/session")).site;
+    expect(site.siteName).toBe("Circuit Market");
+    expect(site.supportEmail).toBe("help@circuit.test");
+    expect(site.officeAddress).toBe("Road 5, Dhanmondi");
+    // Admin cannot write the store-owned name, and bad values are refused.
+    await admin.ok("PUT", "/admin/settings/site", { siteName: "Somewhere else" });
     expect((await w.visitor().ok("GET", "/session")).site.siteName).toBe("Circuit Market");
-    expect((await admin.put("/admin/settings/site", { ...site, siteName: "" })).status).toBe(422);
+    expect((await admin.put("/admin/settings/site", { tagline: "x".repeat(200) })).status).toBe(422);
     expect((await admin.put("/admin/settings/ranking", {})).status).toBeGreaterThanOrEqual(400);
   });
   it("show setup status without showing secrets", async () => {

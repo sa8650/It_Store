@@ -30,7 +30,7 @@ This repository holds source code, migrations and documentation. It holds no pro
 | --- | --- | --- |
 | Bindings | Cloudflare Pages, Settings, Bindings | `DB` (D1 database), `STORAGE` (R2 bucket) |
 | Secrets | Cloudflare Pages, Settings, Variables and Secrets | `SESSION_SECRET`, `BREVO_API_KEY`, and `ADMIN_SETUP_TOKEN` until the first administrator exists |
-| Everything else | Admin, Settings | Sender name and address, site name, support contact, search texts, periods |
+| Everything else | Admin, Settings | Sender name and address, tagline, guest checkout, product review |
 
 The code only knows the names `DB` and `STORAGE`. `wrangler.toml` gives local development and the tests an empty database and bucket with these names, and Cloudflare Pages skips it.
 
@@ -77,6 +77,6 @@ Without a Brevo key, verification codes are printed in the terminal.
 | `src` | React client: shop, account, Store Console, admin |
 | `server` | API: `routes` per area, `services` for shared rules, `lib` for security and storage |
 | `shared` | Types, statuses, districts and default settings used by both |
-| `migrations` | Database schema, in order. `0008` makes the store single-vendor |
+| `migrations` | Database schema, in order. `0008` makes the store single-vendor. `0009` adds custom payment methods and drops the duplicate store contact columns |
 | `tests` | API tests and their harness |
 | `seeds`, `scripts` | Demo data and check scripts |

@@ -38,7 +38,7 @@ export const MENU: { label?: string; items: Entry[] }[] = [
     { to: "/console/reports/moderation", label: "Reports", icon: Flag, need: "reports.manage" },
   ] },
   { label: "Website", items: [
-    { to: "/console/store", label: "Store page", icon: Store, need: "store.manage" },
+    { to: "/console/store", label: "Store settings", icon: Store, need: "store.manage" },
     { to: "/console/homepage", label: "Homepage", icon: LayoutTemplate, need: "content.manage" },
     { to: "/console/notices", label: "Site notices", icon: Bell, need: "content.manage" },
     { to: "/console/pages", label: "Pages", icon: FileText, need: "content.manage" },

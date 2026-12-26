@@ -38,13 +38,17 @@ export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 export const PRE_DISPATCH: OrderStatus[] = ["placed", "confirmed", "processing", "packed", "ready_for_dispatch"];
 export const TRACK_STEPS: OrderStatus[] = ["placed", "confirmed", "processing", "packed", "ready_for_dispatch", "shipped", "in_transit", "out_for_delivery", "delivered"];
 
-export type PaymentMethod = "cod" | "bkash" | "nagad" | "rocket";
+/** "custom" is a store's own payment method; its name is kept with the order, see paymentMethodName. */
+export type PaymentMethod = "cod" | "bkash" | "nagad" | "rocket" | "custom";
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   cod: "Cash on delivery",
   bkash: "bKash",
   nagad: "Nagad",
   rocket: "Rocket",
+  custom: "Other payment method",
 };
+/** The name the customer and the store see: a custom method's own name when the order recorded one. */
+export const paymentMethodName = (method: PaymentMethod, label?: string | null): string => (method === "custom" && label ? label : PAYMENT_METHOD_LABEL[method]);
 
 export type PaymentStatus = "pending" | "awaiting_verification" | "verified" | "failed" | "refunded" | "cod_pending" | "cod_collected";
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {

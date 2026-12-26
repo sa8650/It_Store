@@ -39,7 +39,7 @@ orders.get("/orders", async (c) => {
   const counts = Object.entries(ORDER_GROUPS).map(([key, sql]) => `COALESCE(SUM(${sql}), 0) ${key}`).join(", ");
   const [rows, count, tabs] = await c.var.db.many<[Record<string, unknown>, { n: number }, Record<string, number>]>(
     c.var.db.stmt(
-      `SELECT o.id, i.id invoiceId, o.status, o.is_new isNew, o.customer_name customerName, o.district, o.area, o.total_minor total, o.item_count itemCount, o.shipping_service service, o.created_at createdAt, o.cancel_requested_at cancelRequestedAt, p.method paymentMethod, p.status paymentStatus,
+      `SELECT o.id, i.id invoiceId, o.status, o.is_new isNew, o.customer_name customerName, o.district, o.area, o.total_minor total, o.item_count itemCount, o.shipping_service service, o.created_at createdAt, o.cancel_requested_at cancelRequestedAt, p.method paymentMethod, COALESCE(json_extract(p.account_snapshot, '$.name'), '') methodName, p.status paymentStatus,
               sh.courier_name courierName, sh.tracking_number trackingNumber, (SELECT oi.product_name FROM order_items oi WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) firstItem,
               (SELECT COALESCE(m.thumb_key, m.object_key) FROM order_items oi JOIN media_assets m ON m.id = oi.image_asset_id WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) image_key ${from} ORDER BY o.created_at DESC LIMIT ? OFFSET ?`, ...params, p.pageSize, p.offset),
     c.var.db.stmt(`SELECT COUNT(*) n ${from}`, ...params),

@@ -175,8 +175,8 @@ auth.post("/admin-setup", async (c) => {
     db.stmt(`INSERT INTO admin_members (user_id, role_id, granted_by, created_at) SELECT ?1, 'role_super_admin', ?1, ?2 WHERE ${FIRST}`, userId, now),
     // Single-vendor: the first administrator owns the one store. It is approved immediately; there is no onboarding.
     db.stmt(
-      `INSERT INTO seller_stores (id, owner_id, name, slug, description, status, business_type, district, area, business_phone, business_email, support_phone, support_email, is_open, return_window_days, handling_days, approved_at, created_at, updated_at)
-       SELECT ?1, ?2, 'IoT Store', ?3, 'Electronics, IoT and robotics store.', 'approved', 'individual', '', '', '', ?4, '', ?4, 1, 7, 2, ?5, ?5, ?5 WHERE ${IS_ADMIN}`,
+      `INSERT INTO seller_stores (id, owner_id, name, slug, description, status, business_type, district, area, support_phone, support_email, is_open, return_window_days, handling_days, approved_at, created_at, updated_at)
+       SELECT ?1, ?2, 'IoT Store', ?3, 'Electronics, IoT and robotics store.', 'approved', 'individual', '', '', '', ?4, 1, 7, 2, ?5, ?5, ?5 WHERE ${IS_ADMIN}`,
       storeId, userId, storeSlug, contactEmail, now),
     db.stmt(
       `INSERT INTO seller_payment_methods (id, store_id, method, account_type, account_name, account_number, instructions, requires_reference, is_enabled, created_at, updated_at)

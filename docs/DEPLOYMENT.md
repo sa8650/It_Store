@@ -10,7 +10,7 @@ GitHub holds the source code. Cloudflare Pages builds it and puts it online afte
 | --- | --- | --- |
 | **Bindings** connect the site to its storage | Cloudflare, your Pages project, **Settings**, **Bindings** | `DB`, `STORAGE` |
 | **Secrets** are private values the site uses | Cloudflare, your Pages project, **Settings**, **Variables and Secrets** | `SESSION_SECRET`, `BREVO_API_KEY`, `ADMIN_SETUP_TOKEN` |
-| **Admin settings** are everything else | Your own site, **Admin**, **Settings** | Email sender, site name, support contact |
+| **Admin settings** are everything else | Your own site, **Admin**, **Settings** | Email sender, tagline, guest checkout. The store name, logo, support contact and periods are set on **Store settings** |
 
 A new binding or secret works only after the next deployment. Admin settings work within seconds.
 
@@ -98,7 +98,7 @@ The tables are described by numbered files, called migrations, in the folder `mi
 
 1. Open your site and add `/setup` to the address. Under **Database tables are missing** it lists the files that still have to run. If `DB` says Ready and that message is not there, the database is complete: go to step 8.
 2. On GitHub, open the first file on that list and select **Copy raw file** (the icon with two squares above the text):
-   `0001_core_schema.sql`, `0002_orders_and_interaction.sql`, `0003_discovery_and_platform.sql`, `0004_reference_data.sql`, `0005_seller_banners_and_categories.sql`, `0006_cod_advance.sql`, `0007_banner_overlay_and_sensor_categories.sql`, `0008_single_store.sql` (in this order, one at a time)
+   `0001_core_schema.sql`, `0002_orders_and_interaction.sql`, `0003_discovery_and_platform.sql`, `0004_reference_data.sql`, `0005_seller_banners_and_categories.sql`, `0006_cod_advance.sql`, `0007_banner_overlay_and_sensor_categories.sql`, `0008_single_store.sql`, `0009_store_identity_and_custom_payments.sql` (in this order, one at a time)
 3. In Cloudflare, open **D1 SQL database**, then your database, then **Console**. Paste the whole file and select **Execute**.
 4. Reload `/setup`. The file must be gone from the list. Only then continue with the next one, always in this order.
 
@@ -106,7 +106,7 @@ When `/setup` no longer shows the message, run this once in the Console. It writ
 
 ```sql
 CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);
-INSERT INTO d1_migrations (name) VALUES ('0001_core_schema.sql'), ('0002_orders_and_interaction.sql'), ('0003_discovery_and_platform.sql'), ('0004_reference_data.sql'), ('0005_seller_banners_and_categories.sql'), ('0006_cod_advance.sql'), ('0007_banner_overlay_and_sensor_categories.sql'), ('0008_single_store.sql');
+INSERT INTO d1_migrations (name) VALUES ('0001_core_schema.sql'), ('0002_orders_and_interaction.sql'), ('0003_discovery_and_platform.sql'), ('0004_reference_data.sql'), ('0005_seller_banners_and_categories.sql'), ('0006_cod_advance.sql'), ('0007_banner_overlay_and_sensor_categories.sql'), ('0008_single_store.sql'), ('0009_store_identity_and_custom_payments.sql');
 ```
 
 **If a file shows an error,** do not delete anything and do not start the file again from the top. Look at the first words of the statement that failed. Everything above it in the file may already be done. Paste the file again from that statement to its end, then reload `/setup`. The message "table … already exists" means that this part has run before.
