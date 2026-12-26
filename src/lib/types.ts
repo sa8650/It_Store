@@ -7,7 +7,7 @@ export interface SessionUser {
   id: string; email: string; fullName: string; phone: string | null; preferredDistrict: string | null; roleName: string | null; permissions: string[] | null;
   store: { id: string; slug: string | null; name: string; status: StoreStatus } | null;
 }
-export interface Site { siteName: string; tagline: string; supportEmail: string; supportPhone: string; officeAddress: string; allowGuestCheckout: boolean; maintenanceMessage: string; titleSuffix: string }
+export interface Site { siteName: string; tagline: string; supportEmail: string; supportPhone: string; officeAddress: string; allowGuestCheckout: boolean; maintenanceMessage: string; titleSuffix: string; logoUrl: string | null }
 export interface Session {
   user: SessionUser | null; csrfToken: string | null; site: Site;
   counts: { cart: number; notifications: number; messages: number; storeMessages: number; wishlist: number };
@@ -49,9 +49,10 @@ export interface Quote {
   cartId: string | null; version: number; store: { id: string; name: string; slug: string; logo: string | null; district: string } | null; lines: CartLine[]; itemCount: number; subtotal: number;
   coupon: { code: string; error?: string | null; description?: string } | null; discount: number; shipping: ShippingOption[]; shippingFee: number | null; service: string | null; total: number; issues: string[]; savings: number;
 }
-export interface PayMethod { method: PaymentMethod; accountType: string; accountName: string; accountNumber: string; instructions: string; requiresReference: number; isEnabled?: number }
+/** A store's own payment method has method "custom" and its own id; built-in methods have no id. */
+export interface PayMethod { method: PaymentMethod; id?: string; name?: string; accountType: string; accountName: string; accountNumber: string; instructions: string; requiresReference: number; isEnabled?: number }
 
-export interface OrderRow { id: string; invoiceId: string; status: OrderStatus; total: number; itemCount: number; createdAt: number; storeName: string; storeSlug: string; paymentMethod: PaymentMethod; paymentStatus: PaymentStatus; firstItem: string; image: string | null }
+export interface OrderRow { id: string; invoiceId: string; status: OrderStatus; total: number; itemCount: number; createdAt: number; storeName: string; storeSlug: string; paymentMethod: PaymentMethod; methodName: string; paymentStatus: PaymentStatus; firstItem: string; image: string | null }
 export interface OrderItem { id: string; productId: string; variantId: string; name: string; variantName: string; sku: string; unitPrice: number; quantity: number; lineTotal: number; isReturnable: number; warranty: string; slug: string; reviewId: string | null; rating: number | null; image: string | null }
 export interface ReturnRequest { id: string; orderItemId: string; quantity: number; reasonCode: string; details: string; status: ReturnStatus; sellerNote: string; refund: number; hasEvidence: number; createdAt: number; updatedAt: number }
 export interface OrderView {

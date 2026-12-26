@@ -201,10 +201,10 @@ function SiteForm({ s, done }: { s: SiteSettings; done: Done }) {
   const v = form.values;
   return (
     <Panel title="Website">
-      <form className="space-y-4" onSubmit={form.submit(async (x) => { await api.put("/admin/settings/site", x); toast("Website settings saved"); await done(); })}>
+      <form className="space-y-4" onSubmit={form.submit(async (x) => { await api.put("/admin/settings/site", { tagline: x.tagline, maintenanceMessage: x.maintenanceMessage, allowGuestCheckout: x.allowGuestCheckout, requireProductReview: x.requireProductReview }); toast("Website settings saved"); await done(); })}>
         <FormError message={form.message} />
-        <div className="grid gap-4 sm:grid-cols-2"><Input label="Site name" {...form.text("siteName")} /><Input label="Tagline" optional {...form.text("tagline")} /><Input label="Support email" optional type="email" {...form.text("supportEmail")} /><Input label="Support phone" optional {...form.text("supportPhone")} /></div>
-        <Input label="Office address" optional {...form.text("officeAddress")} />
+        <p className="text-sm text-muted">The store name, support contact and office address are set on Store settings, so they are never out of step.</p>
+        <Input label="Tagline" optional {...form.text("tagline")} />
         <Input label="Notice for everyone" optional hint="Shown in a bar at the top of every page." {...form.text("maintenanceMessage")} />
         <Switch label="Guests can order" checked={v.allowGuestCheckout} onChange={(x) => form.set("allowGuestCheckout", x)} />
         <Switch label="Check every new product" hint="Listings wait for approval before they go live." checked={v.requireProductReview} onChange={(x) => form.set("requireProductReview", x)} />
@@ -269,10 +269,9 @@ function SeoForm({ s, done }: { s: SeoSettings; done: Done }) {
   const toast = useToast();
   return (
     <Panel title="Search engines">
-      <form className="space-y-4" onSubmit={form.submit(async (x) => { await api.put("/admin/settings/seo", x); toast("Search engine settings saved"); await done(); })}>
+      <form className="space-y-4" onSubmit={form.submit(async (x) => { await api.put("/admin/settings/seo", { titleSuffix: x.titleSuffix, socialImageUrl: x.socialImageUrl, allowIndexing: x.allowIndexing }); toast("Search engine settings saved"); await done(); })}>
         <FormError message={form.message} />
-        <Input label="Homepage title" hint={`${form.values.homeTitle.length} characters. About 60 are shown.`} {...form.text("homeTitle")} />
-        <Textarea label="Homepage description" rows={2} hint={`${form.values.homeDescription.length} characters. About 155 are shown.`} {...form.text("homeDescription")} />
+        <p className="text-sm text-muted">The homepage title and description are set on Store settings.</p>
         <div className="grid gap-4 sm:grid-cols-2"><Input label="After every page title" {...form.text("titleSuffix")} /><Input label="Image for shared links" optional type="url" placeholder="https://" {...form.text("socialImageUrl")} /></div>
         <Switch label="Search engines may list this site" hint="Turn off for a test site." checked={form.values.allowIndexing} onChange={(x) => form.set("allowIndexing", x)} />
         <Button type="submit" tone="primary" busy={form.busy}>Save search engine settings</Button>
@@ -281,8 +280,7 @@ function SeoForm({ s, done }: { s: SeoSettings; done: Done }) {
   );
 }
 const POLICY = {
-  defaultReturnDays: ["Normal return period", "Used for new products."],
-  maxReturnDays: ["Longest return period a store can set", ""],
+  maxReturnDays: ["Longest return period a store can set", "Each store sets its own period on Store settings."],
   notificationRetentionDays: ["Keep notifications", ""],
 } as const;
 type PolicyKey = keyof typeof POLICY;

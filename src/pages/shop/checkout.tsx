@@ -1,7 +1,7 @@
 import { Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "../../../shared/domain";
+import { paymentMethodName, type PaymentMethod } from "../../../shared/domain";
 import { AddressFields, EMPTY_ADDRESS, Photo, type AddressValues } from "../../components/bits";
 import { useDistrict } from "../../components/shell";
 import { Button, cx, FormError, Input, LinkButton, Load, Note, PageHead, Panel, Tick, useForm, useToast } from "../../components/ui";
@@ -12,13 +12,16 @@ import { useSession } from "../../lib/session";
 import type { Address, PayMethod, Quote } from "../../lib/types";
 import { CouponBox, Totals } from "./cart";
 
-export function WalletDetails({ m, amount }: { m: { method: PaymentMethod; accountType?: string; accountName?: string; accountNumber?: string; instructions?: string }; amount: number }) {
+/** Built-in methods are keyed by name; a store's own method is keyed by its id. */
+const payKey = (m: { method: PaymentMethod; id?: string }) => (m.method === "custom" ? `custom:${m.id}` : m.method);
+
+export function WalletDetails({ m, amount }: { m: { method: PaymentMethod; id?: string; name?: string; accountType?: string; accountName?: string; accountNumber?: string; instructions?: string }; amount: number }) {
   const toast = useToast();
   if (!m.accountNumber) return m.instructions ? <p className="text-sm whitespace-pre-line text-muted">{m.instructions}</p> : null;
   const verb = m.accountType === "merchant" ? "Make payment" : m.accountType === "agent" ? "Cash out" : "Send money";
   return (
     <div className="rounded-ctl bg-sunken p-3.5">
-      <p>Open {PAYMENT_METHOD_LABEL[m.method]}, choose <strong>{verb}</strong>, and send <strong>{money(amount)}</strong> to:</p>
+      <p>Open {paymentMethodName(m.method, m.name)}, choose <strong>{verb}</strong>, and send <strong>{money(amount)}</strong> to:</p>
       <p className="mt-2 flex flex-wrap items-center gap-2"><span className="font-mono text-lg">{m.accountNumber}</span><Button size="sm" tone="quiet" icon={Copy} onClick={() => { navigator.clipboard?.writeText(m.accountNumber!).then(() => toast("Number copied"), () => toast("Copy the number by hand", "error")); }}>Copy</Button></p>
       <p className="text-sm text-muted">{m.accountName}, {m.accountType} account</p>
       {m.instructions && <p className="mt-2 text-sm whitespace-pre-line">{m.instructions}</p>}
@@ -43,7 +46,7 @@ export function Checkout() {
   const navigate = useNavigate();
   const book = useApi<Address[]>(user ? "/account/addresses" : null);
   const [addressId, setAddressId] = useState<string | null>(null);
-  const form = useForm({ address: { ...EMPTY_ADDRESS, district: savedDistrict } as AddressValues, email: "", service: "" as "" | "standard" | "express", paymentMethod: "cod" as PaymentMethod, transactionReference: "", senderNumber: "", saveAddress: false, advanceMethod: "", advanceReference: "", advanceSenderNumber: "" });
+  const form = useForm({ address: { ...EMPTY_ADDRESS, district: savedDistrict } as AddressValues, email: "", service: "" as "" | "standard" | "express", paymentMethod: "cod" as PaymentMethod, customMethodId: "", transactionReference: "", senderNumber: "", saveAddress: false, advanceMethod: "", advanceReference: "", advanceSenderNumber: "" });
   const { values, patch } = form;
   const a = values.address;
   const params = query({ district: a.district, area: a.area, service: values.service });
@@ -59,13 +62,13 @@ export function Checkout() {
   }, [book.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (session && !user && !session.site.allowGuestCheckout) return <Navigate to="/login?next=/checkout" replace />;
-  const method = page.data?.methods.find((m) => m.method === values.paymentMethod) ?? page.data?.methods[0];
+  const method = page.data?.methods.find((m) => (values.paymentMethod === "custom" ? m.method === "custom" && m.id === values.customMethodId : m.method === values.paymentMethod)) ?? page.data?.methods[0];
   const service = quote?.service ?? "";
   const ready = Boolean(a.district && a.area && quote && quote.shipping.length);
 
   // Cash on delivery can require an advance: what the seller configured, capped at half the total.
   const codAdvance: CodAdvance = values.paymentMethod === "cod" ? page.data?.codAdvance ?? { mode: "none", amount: 0 } : { mode: "none", amount: 0 };
-  const wallets = (page.data?.methods ?? []).filter((m) => m.method !== "cod" && Boolean(m.isEnabled ?? 1));
+  const wallets = (page.data?.methods ?? []).filter((m) => m.method !== "cod" && m.method !== "custom" && Boolean(m.isEnabled ?? 1));
   const advanceWallet = wallets.find((m) => m.method === values.advanceMethod);
   const advanceDue = values.paymentMethod === "cod" && codAdvance.amount > 0;
   const advanceBlocked = advanceDue && (!values.advanceMethod || (Boolean(advanceWallet?.requiresReference) && !values.advanceReference.trim()) || wallets.length === 0);
@@ -74,7 +77,7 @@ export function Checkout() {
     if (!quote || !method) return;
     try {
       const r = await api.post<{ invoiceId: string; accessToken: string | null }>("/checkout", {
-        idempotencyKey: key, address: v.address, email: v.email, service, paymentMethod: method.method, transactionReference: v.transactionReference, senderNumber: v.senderNumber, expectedTotal: quote.total,
+        idempotencyKey: key, address: v.address, email: v.email, service, paymentMethod: method.method, customMethodId: method.id ?? "", transactionReference: v.transactionReference, senderNumber: v.senderNumber, expectedTotal: quote.total,
         advanceMethod: v.advanceMethod, advanceReference: v.advanceReference, advanceSenderNumber: v.advanceSenderNumber,
       });
       placed.current = true;
@@ -116,9 +119,9 @@ export function Checkout() {
               <Panel title="Payment">
                 <div className="space-y-2.5">
                   {methods.map((m) => (
-                    <div key={m.method} className={cx("rounded-ctl border", method?.method === m.method && "border-brand ring-1 ring-brand")}>
-                      <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3.5"><input type="radio" name="payment" className="size-4 accent-brand" checked={method?.method === m.method} onChange={() => patch({ paymentMethod: m.method })} /><span className="font-medium">{PAYMENT_METHOD_LABEL[m.method]}</span>{m.method === "cod" && advance.amount > 0 && <span className="text-sm text-muted">advance {money(advance.amount)}</span>}</label>
-                      {method?.method === m.method && (m.method === "cod" ? (
+                    <div key={payKey(m)} className={cx("rounded-ctl border", method && payKey(method) === payKey(m) && "border-brand ring-1 ring-brand")}>
+                      <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3.5"><input type="radio" name="payment" className="size-4 accent-brand" checked={Boolean(method) && payKey(method!) === payKey(m)} onChange={() => patch({ paymentMethod: m.method, customMethodId: m.id ?? "" })} /><span className="font-medium">{paymentMethodName(m.method, m.name)}</span>{m.method === "cod" && advance.amount > 0 && <span className="text-sm text-muted">advance {money(advance.amount)}</span>}</label>
+                      {Boolean(method) && payKey(method!) === payKey(m) && (m.method === "cod" ? (
                         <div className="space-y-4 px-3.5 pb-4">
                           <p className="text-sm whitespace-pre-line text-muted">{m.instructions || "Pay the courier when your parcel arrives."}</p>
                           {advance.amount > 0 && (
@@ -136,7 +139,7 @@ export function Checkout() {
                                     {wallets.map((w) => (
                                       <label key={w.method} className={cx("flex min-h-11 cursor-pointer items-center gap-3 rounded-ctl border px-3", values.advanceMethod === w.method ? "border-brand bg-brand-soft/50 ring-1 ring-brand" : "bg-surface hover:bg-sunken/60")}>
                                         <input type="radio" name="advanceMethod" className="size-4 accent-brand" checked={values.advanceMethod === w.method} onChange={() => patch({ advanceMethod: w.method })} />
-                                        <span className="text-sm"><span className="font-medium">{PAYMENT_METHOD_LABEL[w.method]}</span>{w.accountName && <span className="text-muted"> - {w.accountName}</span>}</span>
+                                        <span className="text-sm"><span className="font-medium">{paymentMethodName(w.method, w.name)}</span>{w.accountName && <span className="text-muted"> - {w.accountName}</span>}</span>
                                       </label>
                                     ))}
                                   </fieldset>

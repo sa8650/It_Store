@@ -12,7 +12,7 @@ import { auditStmt } from "../../lib/notify";
 import { limit } from "../../lib/ratelimit";
 import { requirePermission } from "../../lib/session";
 import { getSettings, saveSettings } from "../../lib/settings";
-import { email, optionalEmail, optionalText, optionalUrl, readBody, text, z } from "../../lib/validate";
+import { email, optionalText, optionalUrl, readBody, text, z } from "../../lib/validate";
 import { maintenanceTick } from "../../services/maintenance";
 import { dayIndex, dayStart } from "../../services/ranking";
 
@@ -77,10 +77,11 @@ platform.get("/settings", async (c) => {
   return c.json({ site, email: sender, seo, policy, defaults: { site: DEFAULT_SETTINGS.site, seo: DEFAULT_SETTINGS.seo } });
 });
 const SETTINGS = {
-  site: z.object({ siteName: text("Site name", 2, 40), tagline: optionalText(120), supportEmail: optionalEmail, supportPhone: optionalText(30), officeAddress: optionalText(200), requireProductReview: z.boolean(), allowGuestCheckout: z.boolean(), maintenanceMessage: optionalText(200) }),
+  // Brand name, support contact, office address and return period are edited on the store profile.
+  site: z.object({ tagline: optionalText(120), requireProductReview: z.boolean(), allowGuestCheckout: z.boolean(), maintenanceMessage: optionalText(200) }).partial(),
   email: z.object({ senderEmail: email, senderName: optionalText(70) }),
-  seo: z.object({ titleSuffix: text("Title suffix", 1, 40), homeTitle: text("Homepage title", 5, 120), homeDescription: text("Homepage description", 20, 300), socialImageUrl: optionalUrl, allowIndexing: z.boolean() }),
-  policy: z.object({ defaultReturnDays: z.number().int().min(0).max(60), maxReturnDays: z.number().int().min(0).max(90), notificationRetentionDays: z.number().int().min(30).max(730) }),
+  seo: z.object({ titleSuffix: text("Title suffix", 1, 40), homeTitle: text("Homepage title", 5, 120).optional(), homeDescription: text("Homepage description", 20, 300).optional(), socialImageUrl: optionalUrl, allowIndexing: z.boolean() }),
+  policy: z.object({ maxReturnDays: z.number().int().min(0).max(90), notificationRetentionDays: z.number().int().min(30).max(730) }).partial(),
 } as const;
 
 // ------------------------------------------------- site-wide announcements

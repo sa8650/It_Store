@@ -52,7 +52,7 @@ Three areas under **Store Console, Website** change the public site without a de
 
 **Store Console, Newsletter** lists the people who signed up in the footer of the shop, with counts. Sign-ups are collected here; the site does not send newsletters yet.
 
-Every message is sent from the platform address, never from a customer's address. Order mail sets Reply-To to the store's support email (set it in **Store Console, Store page**), so pressing Reply in a mail client reaches the store. Account codes and other system mail carry no Reply-To.
+Every message is sent from the platform address, never from a customer's address. Order mail sets Reply-To to the store's support email (set it in **Store Console, Store settings**), so pressing Reply in a mail client reaches the store. Account codes and other system mail carry no Reply-To.
 
 ## Clean-up
 

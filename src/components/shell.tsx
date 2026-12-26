@@ -1,5 +1,5 @@
 import { NewsletterSignup } from "./newsletter";
-import { Bell, ChevronDown, Heart, House, LayoutGrid, LogOut, MapPin, Menu, MessageSquare, Moon, Package, Search, Settings, ShieldCheck, ShoppingCart, Store, Sun, Truck, User, WifiOff, type LucideIcon } from "lucide-react";
+import { Bell, ChevronDown, Heart, House, LayoutGrid, LogOut, MapPin, Menu, MessageSquare, Moon, Package, Search, Settings, ShoppingCart, Store, Sun, Truck, User, WifiOff, type LucideIcon } from "lucide-react";
 import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, query } from "../lib/api";
@@ -7,7 +7,7 @@ import { money } from "../lib/format";
 import { useDebounced, useStored, useApi } from "../lib/hooks";
 import { useSession } from "../lib/session";
 import type { Category } from "../lib/types";
-import { CategoryIcon, districtOptions, Mark, Photo } from "./bits";
+import { CategoryIcon, districtOptions, Mark, Photo, StoreLogo } from "./bits";
 import { Button, buttonClass, cx, Dialog, IconButton, Note, Pick } from "./ui";
 
 
@@ -131,8 +131,7 @@ function AccountMenu() {
           {links.map(([to, label, Icon]) => <Link key={to} to={to} className={item}><Icon className="size-4.5 text-muted" aria-hidden />{label}</Link>)}
           <AppearanceRow onDone={() => setOpen(false)} />
           <div className="my-1.5 border-t" />
-          {user.store && <Link to="/console" className={item}><Store className="size-4.5 text-muted" aria-hidden />Store Console</Link>}
-          {can("overview.view") || user.permissions?.length ? <Link to="/console" className={item}><ShieldCheck className="size-4.5 text-muted" aria-hidden />Admin</Link> : null}
+          {user.store || can("overview.view") || user.permissions?.length ? <Link to="/console" className={item}><Store className="size-4.5 text-muted" aria-hidden />Store Console</Link> : null}
           <button type="button" className={item} onClick={() => { setOpen(false); void signOut(); }}><LogOut className="size-4.5 text-muted" aria-hidden />Sign out</button>
         </div>
       )}
@@ -178,7 +177,7 @@ function Header({ onMenu }: { onMenu: () => void }) {
     <header className="no-print sticky top-0 z-40 border-b border-t-[3px] border-t-brand bg-surface">
       <div className="page flex flex-wrap items-center gap-x-2 gap-y-2 py-2 sm:gap-x-3">
         <IconButton label="Browse categories" icon={Menu} onClick={onMenu} className="-ml-2 lg:hidden" />
-        <Link to="/" className="flex shrink-0 items-center gap-2 font-display text-lg font-bold tracking-tight sm:text-xl" aria-label={`${session?.site.siteName ?? "IoT Store"} home`}><Mark className="size-8 shrink-0 text-brand" /><span>{session?.site.siteName ?? "IoT Store"}</span></Link>
+        <Link to="/" className="flex shrink-0 items-center gap-2 font-display text-lg font-bold tracking-tight sm:text-xl" aria-label={`${session?.site.siteName ?? "IoT Store"} home`}><StoreLogo src={session?.site.logoUrl ?? null} name={session?.site.siteName ?? "IoT Store"} className="size-8 shrink-0" fallback={<Mark className="size-8 shrink-0 text-brand" />} /><span>{session?.site.siteName ?? "IoT Store"}</span></Link>
         <nav aria-label="Main" className="hidden items-center gap-0.5 text-sm lg:flex">
           <button type="button" onClick={onMenu} className="flex h-10 items-center gap-1.5 rounded-ctl px-2 font-semibold whitespace-nowrap hover:bg-sunken"><LayoutGrid className="size-4 shrink-0" aria-hidden />All categories</button>
           <Link to="/products" aria-current={pathname === "/products" && !search.includes("discounted") ? "page" : undefined} className={link({ isActive: pathname === "/products" && !search.includes("discounted") })}>All products</Link>
@@ -207,7 +206,7 @@ function Footer() {
   return (
     <footer className="no-print mt-16 border-t bg-surface">
       <div className="page grid grid-cols-2 gap-8 py-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
-        <div className="col-span-2 md:col-span-1"><p className="flex items-center gap-2 text-lg font-semibold"><Mark className="size-6 text-brand" />{site?.siteName ?? "IoT Store"}</p><p className="mt-2 max-w-xs text-muted">{site?.tagline}</p>{site?.supportEmail && <p className="mt-3"><a className="underline underline-offset-4" href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a></p>}{site?.supportPhone && <p><a className="underline underline-offset-4" href={`tel:${site.supportPhone}`}>{site.supportPhone}</a></p>}{site?.officeAddress && <p className="mt-1 text-sm text-muted">{site.officeAddress}</p>}</div>
+        <div className="col-span-2 md:col-span-1"><p className="flex items-center gap-2 text-lg font-semibold"><StoreLogo src={site?.logoUrl ?? null} name={site?.siteName ?? "IoT Store"} className="size-6" fallback={<Mark className="size-6 text-brand" />} />{site?.siteName ?? "IoT Store"}</p><p className="mt-2 max-w-xs text-muted">{site?.tagline}</p>{site?.supportEmail && <p className="mt-3"><a className="underline underline-offset-4" href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a></p>}{site?.supportPhone && <p><a className="underline underline-offset-4" href={`tel:${site.supportPhone}`}>{site.supportPhone}</a></p>}{site?.officeAddress && <p className="mt-1 text-sm text-muted">{site.officeAddress}</p>}</div>
         {groups.map(([title, links]) => <nav key={title} aria-label={title}><h2 className="mb-2 text-sm">{title}</h2><ul>{links.map(([to, label]) => <li key={to}><Link to={to} className="inline-flex min-h-8 items-center text-muted hover:text-ink hover:underline">{label}</Link></li>)}</ul></nav>)}
       </div>
       <div className="page pb-10"><NewsletterSignup /></div>

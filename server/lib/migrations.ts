@@ -15,6 +15,7 @@ const APPLIED: Record<string, string> = {
   "0006_cod_advance.sql": "SELECT 1 FROM pragma_table_info('payments') WHERE name = 'advance_verified_at'",
   "0007_banner_overlay_and_sensor_categories.sql": "SELECT 1 FROM categories WHERE id = 'cat_flow_and_level_sensors'",
   "0008_single_store.sql": created("idx_homepage_banners_seller"),
+  "0009_store_identity_and_custom_payments.sql": created("idx_payments_custom_method"),
 };
 
 /** Migration files that the connected database still needs, in the order they must run. */

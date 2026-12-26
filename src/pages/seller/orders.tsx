@@ -1,7 +1,7 @@
 import { ClipboardList } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
-import { ORDER_STATUS_LABEL, PAYMENT_METHOD_LABEL, PRE_DISPATCH, SELLER_CANCEL_REASONS, type OrderStatus, type PaymentMethod, type PaymentStatus } from "../../../shared/domain";
+import { ORDER_STATUS_LABEL, PAYMENT_METHOD_LABEL, paymentMethodName, PRE_DISPATCH, SELLER_CANCEL_REASONS, type OrderStatus, type PaymentMethod, type PaymentStatus } from "../../../shared/domain";
 import { districtOptions, ImagePicker, Status } from "../../components/bits";
 import { AddressBlock, InvoicePaper, OrderItems, OrderTotals, PaymentFacts, PrintButton, Proofs, ReturnSummary, ShipmentFacts, Timeline, Tracker } from "../../components/order";
 import { Badge, Button, Crumbs, Dialog, Empty, FormError, Input, LinkButton, Load, Note, PageHead, Pager, Panel, Pick, SearchBox, Select, Table, Tabs, Textarea, Tick, useAction, useAsk, useFilters, useForm, useToast } from "../../components/ui";
@@ -11,7 +11,7 @@ import { useApi, useTitle } from "../../lib/hooks";
 import { useSession } from "../../lib/session";
 import type { OrderView, Page, ReturnRequest } from "../../lib/types";
 
-interface Row { id: string; invoiceId: string; status: OrderStatus; isNew: number; customerName: string; district: string; area: string; total: number; itemCount: number; service: string; createdAt: number; cancelRequestedAt: number | null; paymentMethod: PaymentMethod; paymentStatus: PaymentStatus; courierName: string; trackingNumber: string; firstItem: string; image: string | null }
+interface Row { id: string; invoiceId: string; status: OrderStatus; isNew: number; customerName: string; district: string; area: string; total: number; itemCount: number; service: string; createdAt: number; cancelRequestedAt: number | null; paymentMethod: PaymentMethod; methodName: string; paymentStatus: PaymentStatus; courierName: string; trackingNumber: string; firstItem: string; image: string | null }
 const GROUPS: [string, string][] = [["", "All"], ["new", "New"], ["preparing", "Preparing"], ["dispatch", "Ready to send"], ["transit", "On the way"], ["failed", "Failed delivery"], ["delivered", "Delivered"], ["closed", "Cancelled"], ["payment", "Check payment"], ["returns", "Returns"], ["cancel_requests", "Cancel requests"]];
 
 export function Orders() {
@@ -28,7 +28,7 @@ export function Orders() {
         { head: "Order", cell: (o) => <span className="block"><span className="font-mono whitespace-nowrap">{o.invoiceId}</span>{Boolean(o.isNew) && <Badge tone="copper" className="ml-2">New</Badge>}<span className="block max-w-64 truncate text-sm font-normal text-muted">{o.firstItem}{o.itemCount > 1 && ` and ${o.itemCount - 1} more`}</span></span> },
         { head: "Customer", cell: (o) => <>{o.customerName}<span className="block text-muted">{o.area}, {o.district}</span></> },
         { head: "Status", cell: (o) => <><Status kind="order" value={o.status} />{o.cancelRequestedAt && !["cancelled"].includes(o.status) && <span className="mt-1 block text-sm text-danger">Wants to cancel</span>}</> },
-        { head: "Payment", cell: (o) => <>{PAYMENT_METHOD_LABEL[o.paymentMethod]}{o.paymentStatus === "awaiting_verification" && <span className="block text-copper">Check payment</span>}</> },
+        { head: "Payment", cell: (o) => <>{paymentMethodName(o.paymentMethod, o.methodName)}{o.paymentStatus === "awaiting_verification" && <span className="block text-copper">Check payment</span>}</> },
         { head: "Placed", wide: true, cell: (o) => <span className="whitespace-nowrap">{ago(o.createdAt)}</span> }, { head: "Total", right: true, cell: (o) => money(o.total) },
       ]} /><Pager page={d.page} pages={d.pages} total={d.total} noun="order" /></>}</Load>
     </div>
@@ -83,7 +83,7 @@ function PaymentPanel({ o, update }: { o: OrderView; update: Update }) {
   const ask = useAsk();
   const allowed = o.nextPaymentStatuses.filter((s) => PAY_LABEL[s]);
   const change = async (status: PaymentStatus) => {
-    const bodies: Partial<Record<PaymentStatus, string>> = { verified: `Check your ${PAYMENT_METHOD_LABEL[o.payment.method]} account first. ${money(o.total)} must have arrived${o.payment.reference ? ` with transaction ID ${o.payment.reference}` : ""}.`, failed: "The customer is asked to check the transaction ID and send it again.", refunded: `Send ${money(o.payment.amount - o.payment.refunded)} back to the customer first. This only records it.`, cod_collected: `You received ${money(o.total)} in cash from the courier.` };
+    const bodies: Partial<Record<PaymentStatus, string>> = { verified: `Check your ${paymentMethodName(o.payment.method, o.payment.account?.name)} account first. ${money(o.total)} must have arrived${o.payment.reference ? ` with transaction ID ${o.payment.reference}` : ""}.`, failed: "The customer is asked to check the transaction ID and send it again.", refunded: `Send ${money(o.payment.amount - o.payment.refunded)} back to the customer first. This only records it.`, cod_collected: `You received ${money(o.total)} in cash from the courier.` };
     const note = await ask({ title: PAY_LABEL[status]!, body: bodies[status], confirm: PAY_LABEL[status]!, input: { label: status === "failed" ? "What is wrong?" : "Note (optional)", required: status === "failed", min: status === "failed" ? 3 : undefined } });
     if (note !== null) await run(async () => update(await api.post<OrderView>(`/seller/orders/${o.id}/payment`, { status, note })));
   };

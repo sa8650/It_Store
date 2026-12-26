@@ -31,6 +31,8 @@ storefront.get("/session", async (c) => {
               (SELECT COALESCE(SUM(seller_unread), 0) FROM conversations WHERE store_id = ?2) store_messages, (SELECT COUNT(*) FROM wishlists WHERE user_id = ?1) wishlist`, user.id, user.storeId) : null,
   ]);
   const { siteName, tagline, supportEmail, supportPhone, officeAddress, allowGuestCheckout, maintenanceMessage } = settings.site;
+  // The store logo replaces the default mark in the header and footer. Null means the mark stays.
+  const logo = await db.one<{ logo_key: string | null }>("SELECT m.object_key logo_key FROM seller_stores s LEFT JOIN media_assets m ON m.id = s.logo_asset_id LIMIT 1");
   return c.json({
     user: user && {
       id: user.id, email: user.email, fullName: user.fullName, phone: user.phone, preferredDistrict: user.preferredDistrict, roleName: user.roleName, permissions: user.permissions,
@@ -38,7 +40,7 @@ storefront.get("/session", async (c) => {
     },
     csrfToken: user ? await csrfToken(c, user.sessionId) : "guest",
     counts: { cart: cartCount?.n ?? 0, notifications: unread?.notifications ?? 0, messages: unread?.messages ?? 0, storeMessages: unread?.store_messages ?? 0, wishlist: unread?.wishlist ?? 0 },
-    site: { siteName, tagline, supportEmail, supportPhone, officeAddress, allowGuestCheckout, maintenanceMessage, titleSuffix: settings.seo.titleSuffix },
+    site: { siteName, tagline, supportEmail, supportPhone, officeAddress, allowGuestCheckout, maintenanceMessage, titleSuffix: settings.seo.titleSuffix, logoUrl: mediaUrl(logo?.logo_key) },
     policy: { defaultReturnDays: settings.policy.defaultReturnDays },
     announcements: await siteAnnouncements(c),
   });

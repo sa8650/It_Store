@@ -1,4 +1,4 @@
-import { CUSTOMER_CANCEL_REASONS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL, PAYMENT_TRANSITIONS, PRE_DISPATCH, SELLER_CANCEL_REASONS, formatMoney, type OrderStatus, type PaymentMethod, type PaymentStatus } from "../../shared/domain";
+import { CUSTOMER_CANCEL_REASONS, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, PAYMENT_STATUS_LABEL, PAYMENT_TRANSITIONS, PRE_DISPATCH, SELLER_CANCEL_REASONS, formatMoney, paymentMethodName, type OrderStatus, type PaymentMethod, type PaymentStatus } from "../../shared/domain";
 import type { Ctx } from "../env";
 import { keyedHash, newId, randomCode } from "../lib/crypto";
 import type { Db } from "../lib/db";
@@ -12,9 +12,13 @@ import { dayIndex, recomputeProducts, recomputeSellers } from "./ranking";
 
 type ActorType = "customer" | "seller" | "admin" | "system";
 
+interface PaymentRow { name?: string; account_type: string; account_name: string; account_number: string; instructions: string; requires_reference: number }
+
 export interface CheckoutInput {
   idempotencyKey: string; fullName: string; phone: string; email: string; addressLine: string; district: string; area: string; postalCode: string; instructions: string;
   service: "standard" | "express"; paymentMethod: PaymentMethod; transactionReference: string; senderNumber: string; expectedTotal: number;
+  /** The store's own payment method, used when paymentMethod is "custom". */
+  customMethodId: string;
   /** Cash-on-delivery advance: which of the seller's wallets pays it, and its transaction details. */
   advanceMethod: string; advanceReference: string; advanceSenderNumber: string;
 }
@@ -55,15 +59,18 @@ export async function placeOrder(c: Ctx, input: CheckoutInput): Promise<{ invoic
   if (!shipping) throw conflict("That delivery option is not available for this address.", "SHIPPING_UNAVAILABLE");
   if (input.expectedTotal !== quote.total) throw conflict("Prices or delivery charges changed. Review the updated total before ordering.", "TOTAL_CHANGED", { total: quote.total });
 
-  const method = await db.one<{ account_type: string; account_name: string; account_number: string; instructions: string; requires_reference: number }>(
-    "SELECT account_type, account_name, account_number, instructions, requires_reference FROM seller_payment_methods WHERE store_id = ? AND method = ? AND is_enabled = 1", quote.store.id, input.paymentMethod,
-  );
+  // A custom method is looked up by its id, and only while it is switched on for this store.
+  const customId = input.paymentMethod === "custom" ? input.customMethodId : "";
+  if (input.paymentMethod === "custom" && !customId) throw new AppError(422, "VALIDATION", "Choose a payment method.", { fields: { customMethodId: "Choose a payment method." } });
+  const method = input.paymentMethod === "custom"
+    ? await db.one<PaymentRow>("SELECT name, account_type, account_name, account_number, instructions, requires_reference FROM custom_payment_methods WHERE id = ? AND store_id = ? AND is_enabled = 1", customId, quote.store.id)
+    : await db.one<PaymentRow>("SELECT account_type, account_name, account_number, instructions, requires_reference FROM seller_payment_methods WHERE store_id = ? AND method = ? AND is_enabled = 1", quote.store.id, input.paymentMethod);
   const isCod = input.paymentMethod === "cod";
   if (!method && !isCod) throw conflict("The seller does not accept this payment method right now.", "PAYMENT_METHOD_UNAVAILABLE");
   const reference = isCod ? "" : input.transactionReference;
   if (!isCod && method!.requires_reference && !reference) throw new AppError(422, "VALIDATION", "Enter the transaction ID from your payment app.", { fields: { transactionReference: "Enter the transaction ID from your payment app." } });
   if (reference) {
-    const used = await db.one("SELECT 1 FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.transaction_reference = ? AND p.method = ? AND o.store_id = ? AND p.status <> 'failed'", reference, input.paymentMethod, quote.store.id);
+    const used = await db.one("SELECT 1 FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.transaction_reference = ? AND p.method = ? AND COALESCE(p.custom_method_id, '') = ? AND o.store_id = ? AND p.status <> 'failed'", reference, input.paymentMethod, customId, quote.store.id);
     if (used) throw conflict("This transaction ID was already used for another order.", "REFERENCE_USED");
   }
 
@@ -127,10 +134,11 @@ export async function placeOrder(c: Ctx, input: CheckoutInput): Promise<{ invoic
       syncStockStatement(db, "id IN (SELECT product_id FROM order_items WHERE order_id = ?)", orderId),
       db.stmt("INSERT INTO invoices (id, order_id, store_id, user_id, total_minor, issued_at) VALUES (?,?,?,?,?,?)", invoiceId, orderId, quote.store.id, user?.id ?? null, quote.total, now),
       db.stmt(
-        "INSERT INTO payments (id, order_id, method, status, amount_minor, account_snapshot, transaction_reference, sender_number, advance_minor, advance_method, advance_status, advance_reference, advance_sender_number, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO payments (id, order_id, method, status, amount_minor, account_snapshot, transaction_reference, sender_number, advance_minor, advance_method, advance_status, advance_reference, advance_sender_number, created_at, updated_at, custom_method_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         paymentId, orderId, input.paymentMethod, paymentStatus, quote.total,
-        JSON.stringify(method && !isCod ? { accountType: method.account_type, accountName: method.account_name, accountNumber: method.account_number, instructions: method.instructions } : { instructions: method?.instructions ?? "" }),
-        reference, isCod ? "" : input.senderNumber, advanceMinor, advanceMethod, advanceStatus, advanceReference, advanceSenderNumber, now, now,
+        // The details are copied onto the order, so later edits to the store's method do not change past orders.
+        JSON.stringify(method && !isCod ? { ...(method.name ? { name: method.name } : {}), accountType: method.account_type, accountName: method.account_name, accountNumber: method.account_number, instructions: method.instructions } : { instructions: method?.instructions ?? "" }),
+        reference, isCod ? "" : input.senderNumber, advanceMinor, advanceMethod, advanceStatus, advanceReference, advanceSenderNumber, now, now, customId || null,
       ),
       db.stmt("INSERT INTO payment_events (id, payment_id, actor_type, actor_id, to_status, note, created_at) VALUES (?,?,?,?,?,?,?)", newId("pev"), paymentId, "customer", user?.id ?? null, paymentStatus,
         advanceMinor > 0 ? `Cash on delivery selected, ${formatMoney(advanceMinor)} advance due` : isCod ? "Cash on delivery selected" : reference ? "Transaction ID submitted by the customer" : "Awaiting payment", now),
@@ -150,7 +158,7 @@ export async function placeOrder(c: Ctx, input: CheckoutInput): Promise<{ invoic
       db.stmt(
         `INSERT INTO product_daily_stats (product_id, day, orders, units) SELECT product_id, ?, 1, SUM(quantity) FROM order_items WHERE order_id = ? GROUP BY product_id
          ON CONFLICT (product_id, day) DO UPDATE SET orders = orders + 1, units = units + excluded.units`, dayIndex(now), orderId),
-      notifyStmt(db, seller.owner_id, "seller", { kind: "order_new", title: `New order ${invoiceId}`, body: `${quote.itemCount} item(s), ${formatMoney(quote.total)}, ${PAYMENT_METHOD_LABEL[input.paymentMethod]}${advanceMinor > 0 ? `, ${formatMoney(advanceMinor)} advance to verify` : ""}`, link: `/console/orders/${orderId}` }),
+      notifyStmt(db, seller.owner_id, "seller", { kind: "order_new", title: `New order ${invoiceId}`, body: `${quote.itemCount} item(s), ${formatMoney(quote.total)}, ${paymentMethodName(input.paymentMethod, method?.name)}}${advanceMinor > 0 ? `, ${formatMoney(advanceMinor)} advance to verify` : ""}`, link: `/console/orders/${orderId}` }),
       ...(user ? [notifyStmt(db, user.id, "customer", { kind: "order_placed", title: `Order ${invoiceId} received`, body: `${quote.store.name} will confirm it soon.`, link: `/orders/${invoiceId}` })] : []),
     ]);
   } catch (err) {
@@ -165,7 +173,7 @@ export async function placeOrder(c: Ctx, input: CheckoutInput): Promise<{ invoic
     throw err;
   }
 
-  const rows: [string, string][] = [["Store", quote.store.name], ["Items", String(quote.itemCount)], ["Subtotal", formatMoney(quote.subtotal)], ...(quote.discount ? [["Coupon", `- ${formatMoney(quote.discount)}`] as [string, string]] : []), ["Delivery", formatMoney(shipping.fee)], ...(advanceMinor ? [["Advance now", formatMoney(advanceMinor)] as [string, string]] : []), ["Total", formatMoney(quote.total)], ["Payment", PAYMENT_METHOD_LABEL[input.paymentMethod]]];
+  const rows: [string, string][] = [["Store", quote.store.name], ["Items", String(quote.itemCount)], ["Subtotal", formatMoney(quote.subtotal)], ...(quote.discount ? [["Coupon", `- ${formatMoney(quote.discount)}`] as [string, string]] : []), ["Delivery", formatMoney(shipping.fee)], ...(advanceMinor ? [["Advance now", formatMoney(advanceMinor)] as [string, string]] : []), ["Total", formatMoney(quote.total)], ["Payment", paymentMethodName(input.paymentMethod, method?.name)]];
   background(c, async () => {
     const to = input.email || user?.email;
     if (to) await sendEmail(c, to, input.fullName, "orderPlaced", templates.orderPlaced(input.fullName, invoiceId, rows, orderPath(invoiceId, accessToken)), { email: seller.contact_email, name: quote.store!.name });

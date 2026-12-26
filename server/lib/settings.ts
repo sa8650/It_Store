@@ -14,18 +14,41 @@ function merge<T extends object>(base: T, override: unknown): T {
   return out as T;
 }
 
+/**
+ * The store's own profile is the one place for its brand name, support contact, office address
+ * and return period. Those values are read from the store row here, so no second copy can drift.
+ */
+async function withStoreProfile(db: Db, settings: AllSettings): Promise<AllSettings> {
+  const store = await db.one<{ name: string; support_email: string; support_phone: string; business_address: string; return_window_days: number }>(
+    "SELECT name, support_email, support_phone, business_address, return_window_days FROM seller_stores LIMIT 1",
+  );
+  if (!store) return settings;
+  return {
+    ...settings,
+    site: { ...settings.site, siteName: store.name || settings.site.siteName, supportEmail: store.support_email, supportPhone: store.support_phone, officeAddress: store.business_address },
+    policy: { ...settings.policy, defaultReturnDays: store.return_window_days },
+  };
+}
+
 /** Cached for a few seconds. Pass fresh to see a change that another instance of the site just saved. */
 export async function getSettings(db: Db, fresh = false): Promise<AllSettings> {
   if (!fresh && cache && cache.expires > Date.now()) return cache.value;
   const rows = await db.all<{ key: string; value: string }>("SELECT key, value FROM platform_settings");
   const stored = Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as unknown]));
-  const value = merge(DEFAULT_SETTINGS, stored);
+  const value = await withStoreProfile(db, merge(DEFAULT_SETTINGS, stored));
   cache = { value, expires: Date.now() + 15_000 };
   return value;
 }
 
+/** Forget the cached copy, so the next read in this instance sees a change to the store profile. */
+export function clearSettingsCache(): void {
+  cache = null;
+}
+
 export async function saveSettings<K extends keyof AllSettings>(db: Db, key: K, patch: Partial<AllSettings[K]>, actorId: string): Promise<AllSettings> {
-  const next = merge((await getSettings(db, true))[key], patch);
+  // Only the stored group is merged, so values derived from the store profile are never written back.
+  const row = await db.one<{ value: string }>("SELECT value FROM platform_settings WHERE key = ?", key);
+  const next = merge(merge(DEFAULT_SETTINGS[key], row ? (JSON.parse(row.value) as unknown) : {}), patch);
   await db.run(
     "INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES (?,?,?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
     key, JSON.stringify(next), actorId, Date.now(),

@@ -28,7 +28,7 @@ account.get("/overview", async (c) => {
 });
 
 const withImage = ({ image_key, ...row }: Record<string, unknown>) => ({ ...row, image: mediaUrl(image_key as string | null) });
-const ORDER_LIST = `SELECT o.id, i.id invoiceId, o.status, o.total_minor total, o.item_count itemCount, o.created_at createdAt, s.name storeName, s.slug storeSlug, p.method paymentMethod, p.status paymentStatus,
+const ORDER_LIST = `SELECT o.id, i.id invoiceId, o.status, o.total_minor total, o.item_count itemCount, o.created_at createdAt, s.name storeName, s.slug storeSlug, p.method paymentMethod, COALESCE(json_extract(p.account_snapshot, '$.name'), '') methodName, p.status paymentStatus,
   (SELECT oi.product_name FROM order_items oi WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) firstItem,
   (SELECT COALESCE(m.thumb_key, m.object_key) FROM order_items oi JOIN media_assets m ON m.id = oi.image_asset_id WHERE oi.order_id = o.id ORDER BY oi.id LIMIT 1) image_key
   FROM orders o JOIN invoices i ON i.order_id = o.id JOIN seller_stores s ON s.id = o.store_id JOIN payments p ON p.order_id = o.id`;
