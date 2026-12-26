@@ -127,17 +127,17 @@ export function Setup() {
     <div className="page max-w-2xl! py-8">
       <PageHead title="Setup" />
       <Load of={status}>
-        {(s) => s.complete ? <Note tone="good" title="Setup is finished" action={<LinkButton size="sm" to="/console">Open admin</LinkButton>}>An administrator exists. New administrators are added from Admin, Roles and access.</Note> : (
+        {(s) => s.complete ? <Note tone="good" title="Setup is finished" action={<LinkButton size="sm" to={user ? "/console" : "/login"}>{user ? "Open the Store Console" : "Sign in"}</LinkButton>}>An administrator already exists, so this page no longer creates accounts. New administrators are added from Store Console, Roles and access.</Note> : (
           <div className="space-y-6">
             <Panel title="1. Configuration">
               {s.pendingMigrations.length > 0 && <Note tone="danger" className="mb-4" title="Database tables are missing">In Cloudflare, open your D1 database, then Console. Run these files from the migrations folder on GitHub, one at a time and in this order. Then reload this page.<ol className="mt-2 list-decimal pl-5 font-mono text-sm [overflow-wrap:anywhere]">{s.pendingMigrations.map((f) => <li key={f}>{f}</li>)}</ol></Note>}
               <ConfigList items={s.config} />
             </Panel>
             <Panel title="2. First administrator">
-              <form className="space-y-4" onSubmit={form.submit(async (v) => { await api.post("/auth/admin-setup", user ? { token: v.token } : v); await refresh(); navigate("/admin/setup"); })}>
+              <form className="space-y-4" onSubmit={form.submit(async (v) => { await api.post("/auth/admin-setup", user ? { token: v.token } : v); await refresh(); await status.reload(); navigate("/console", { replace: true }); })}>
                 <p className="text-muted">{user ? `You are signed in as ${user.email}. This account becomes the administrator.` : "Create your administrator account. No email is needed for this step."}</p>
                 <FormError message={form.message} />
-                <Password label="Setup token" autoComplete="off" hint="The value of ADMIN_SETUP_TOKEN in your Cloudflare Pages secrets. It works once." {...form.text("token")} />
+                <Password label="Setup token" autoComplete="off" hint="The value of ADMIN_SETUP_TOKEN in your Cloudflare secrets. This page stops accepting it as soon as an administrator exists." {...form.text("token")} />
                 {!user && <>
                   <Input label="Full name" autoComplete="name" {...form.text("fullName")} />
                   <Input label="Email" type="email" autoComplete="email" hint="You sign in with this address, and password resets go to it. Check it for typing mistakes." {...form.text("email")} />

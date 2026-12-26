@@ -15,9 +15,10 @@ const OFFLINE_PAGE = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>You are offline</title>
 <style>
-  :root { color-scheme: light dark; --bg: #f3f6f4; --ink: #13201b; --muted: #55655e; --brand: #0b6b50; --on: #fff; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #0d1412; --ink: #e4ece9; --muted: #96a69f; --brand: #4cc9a0; --on: #05231a; } }
+  :root { color-scheme: light dark; --bg: #f4f1ea; --ink: #15171c; --muted: #5d5a52; --brand: #b23a08; --on: #fffdf8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #101215; --ink: #ece8dd; --muted: #a09b8e; --brand: #ff7a3d; --on: #1a0d05; } }
   body { margin: 0; min-height: 100dvh; display: grid; place-content: center; justify-items: start; padding: 1.5rem; box-sizing: border-box; background: var(--bg); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+  h1 { font-family: "Space Grotesk", system-ui, sans-serif; }
   main { max-width: 26rem; }
   svg { width: 3rem; height: 3rem; }
   h1 { margin: 1rem 0 .35rem; font-size: 1.6rem; line-height: 1.2; }
@@ -27,7 +28,7 @@ const OFFLINE_PAGE = `<!doctype html>
 </head>
 <body>
 <main>
-  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#0b6b50" d="M9 3h14a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6Z"/><g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 9.5v13"/><path d="M10 16h5.5l4-5"/><path d="m15.5 16 4 5"/></g><g fill="#fff"><circle cx="21.5" cy="9.6" r="2.3"/><circle cx="21.5" cy="22.4" r="2.3"/></g></svg>
+  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"><path d="M12 2.5v5M16 2.5v5M20 2.5v5M12 24.5v5M16 24.5v5M20 24.5v5M2.5 12h5M2.5 16h5M2.5 20h5M24.5 12h5M24.5 16h5M24.5 20h5"/></g><rect x="7" y="7" width="18" height="18" rx="1.5" fill="var(--ink)"/><circle cx="11.5" cy="11.5" r="1.9" fill="var(--brand)"/></svg>
   <h1>You are offline</h1>
   <p>Prices and stock change, so the shop needs a connection. Your cart is saved.</p>
   <a href="">Try again</a>

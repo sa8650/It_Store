@@ -11,7 +11,7 @@ export const cx = (...parts: (string | false | null | undefined)[]): string => p
 type Tone = "primary" | "plain" | "quiet" | "danger";
 type Size = "sm" | "md" | "lg";
 const TONE: Record<Tone, string> = {
-  primary: "border-transparent bg-brand text-brand-ink hover:bg-brand-hover",
+  primary: "border-ink bg-ink text-canvas hover:border-brand hover:bg-brand",
   plain: "border-line-strong bg-surface text-ink hover:bg-sunken",
   quiet: "border-transparent text-ink hover:bg-sunken",
   danger: "border-transparent bg-danger-soft text-danger hover:brightness-95",
@@ -167,7 +167,7 @@ export function Note({ tone = "info", title, children, action, focusable, classN
 }
 const BADGE = { neutral: "bg-sunken text-ink", good: "bg-brand-soft text-brand", warn: "bg-warn-soft text-warn", danger: "bg-danger-soft text-danger", copper: "bg-copper-soft text-copper" };
 export type BadgeTone = keyof typeof BADGE;
-export const Badge = ({ tone = "neutral", children, className }: { tone?: BadgeTone; children: ReactNode; className?: string }) => <span className={cx("inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-xs font-medium whitespace-nowrap", BADGE[tone], className)}>{children}</span>;
+export const Badge = ({ tone = "neutral", children, className }: { tone?: BadgeTone; children: ReactNode; className?: string }) => <span className={cx("inline-flex items-center gap-1 rounded-none border border-current/25 px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide whitespace-nowrap uppercase", BADGE[tone], className)}>{children}</span>;
 export const Skeleton = ({ className }: { className?: string }) => <div className={cx("animate-pulse rounded-ctl bg-sunken", className)} aria-hidden />;
 export function Loading({ label = "Loading" }: { label?: string }) { return <div role="status" className="flex items-center justify-center gap-2.5 py-16 text-muted"><LoaderCircle className="size-5 animate-spin" aria-hidden />{label}</div>; }
 export function Empty({ title, children, action, icon: Icon }: { title: string; children?: ReactNode; action?: ReactNode; icon?: LucideIcon }) {

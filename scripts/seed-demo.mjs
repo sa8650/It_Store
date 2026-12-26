@@ -118,7 +118,7 @@ try {
   await admin.post("/auth/admin-setup", { token: proxy.env.ADMIN_SETUP_TOKEN, fullName: "Demo Admin", email: "admin@demo.test", password: PASSWORD });
   await admin.refresh();
   await admin.put("/admin/settings/email", { senderEmail: "demo@demo.test", senderName: "" });
-  await admin.put("/admin/settings/site", { siteName: "IoTClub", tagline: "Electronics marketplace for makers and engineers", supportEmail: "help@demo.test", supportPhone: "01700000000", officeAddress: "Dhaka, Bangladesh", requireProductReview: false, allowGuestCheckout: true, allowSellerApplications: true, maintenanceMessage: "" });
+  await admin.put("/admin/settings/site", { siteName: "IoT Store", tagline: "Boards, sensors and robotics parts for makers and engineers", supportEmail: "help@demo.test", supportPhone: "01700000000", officeAddress: "Dhaka, Bangladesh", requireProductReview: false, allowGuestCheckout: true, maintenanceMessage: "" });
 
   const shops = [];
   for (const s of SELLERS) {

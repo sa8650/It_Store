@@ -175,10 +175,10 @@ function Header({ onMenu }: { onMenu: () => void }) {
   // district and the account icons. On phones the search drops to its own line below.
   // Appearance and Track order live in the profile menu; Brands stays in the drawer and footer.
   return (
-    <header className="no-print sticky top-0 z-40 border-b bg-surface">
+    <header className="no-print sticky top-0 z-40 border-b border-t-[3px] border-t-brand bg-surface">
       <div className="page flex flex-wrap items-center gap-x-2 gap-y-2 py-2 sm:gap-x-3">
         <IconButton label="Browse categories" icon={Menu} onClick={onMenu} className="-ml-2 lg:hidden" />
-        <Link to="/" className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight sm:text-xl" aria-label={`${session?.site.siteName ?? "IoT Store"} home`}><Mark className="size-8 shrink-0 text-brand" /><span>{session?.site.siteName ?? "IoT Store"}</span></Link>
+        <Link to="/" className="flex shrink-0 items-center gap-2 font-display text-lg font-bold tracking-tight sm:text-xl" aria-label={`${session?.site.siteName ?? "IoT Store"} home`}><Mark className="size-8 shrink-0 text-brand" /><span>{session?.site.siteName ?? "IoT Store"}</span></Link>
         <nav aria-label="Main" className="hidden items-center gap-0.5 text-sm lg:flex">
           <button type="button" onClick={onMenu} className="flex h-10 items-center gap-1.5 rounded-ctl px-2 font-semibold whitespace-nowrap hover:bg-sunken"><LayoutGrid className="size-4 shrink-0" aria-hidden />All categories</button>
           <Link to="/products" aria-current={pathname === "/products" && !search.includes("discounted") ? "page" : undefined} className={link({ isActive: pathname === "/products" && !search.includes("discounted") })}>All products</Link>
@@ -356,9 +356,9 @@ export function WorkLayout({ title, home, groups, children }: { title: string; h
   return (
     <div className="min-h-dvh">
       <a href="#main" className="sr-only z-50 rounded-ctl bg-surface px-4 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2">Skip to content</a>
-      <header className="no-print sticky top-0 z-40 flex h-14 items-center gap-2 border-b bg-surface px-3 sm:px-5">
+      <header className="no-print sticky top-0 z-40 flex h-14 items-center gap-2 border-t-[3px] border-b border-t-brand border-b-line bg-surface px-3 sm:px-5">
         <IconButton label="Open menu" icon={Menu} onClick={() => setOpen(true)} className="lg:hidden" />
-        <Link to={home} className="flex min-w-0 items-center gap-2.5 font-semibold"><Mark className="size-7 shrink-0 text-brand" /><span className="truncate">{title}</span></Link>
+        <Link to={home} className="flex min-w-0 items-center gap-2.5 font-display font-bold"><Mark className="size-7 shrink-0" /><span className="truncate">{title}</span></Link><span className="hidden rounded-none border border-ink/30 px-1.5 py-px font-mono text-[0.68rem] tracking-wider text-muted uppercase sm:inline">Store Console</span>
         <div className="ml-auto flex items-center gap-1"><Link to="/" className={buttonClass("quiet", "sm", "max-sm:hidden")}>View shop</Link><ThemeButton /><Link to="/account" aria-label="My account" title={user?.email} className="grid size-10 place-items-center rounded-ctl hover:bg-sunken"><Settings className="size-[1.15rem]" aria-hidden /></Link><IconButton label="Sign out" icon={LogOut} onClick={() => void signOut()} /></div>
       </header>
       <TopNotices />

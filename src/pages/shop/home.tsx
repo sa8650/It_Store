@@ -27,7 +27,7 @@ function Banners({ items }: { items: Banner[] }) {
   const overlay = Boolean(b.title || b.subtitle || b.ctaLabel);
   return (
     <section aria-label="Highlights" className="page pt-5" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
-      <div className="relative grid min-h-64 overflow-hidden rounded-box bg-[#0a2e24] text-white sm:min-h-80">
+      <div className="relative grid min-h-64 overflow-hidden rounded-box bg-[#15171c] text-white sm:min-h-80">
         {b.image && <img key={b.id} src={b.image} alt="" fetchPriority="high" onError={(e) => { e.currentTarget.style.display = "none"; }} className="enter absolute inset-0 size-full object-cover" />}
         {b.link && <Link to={b.link} className="absolute inset-0 z-10 cursor-pointer" aria-label={b.title || "Open promotion"} />}
         {!b.title && <h1 className="sr-only">Featured promotions</h1>}
@@ -36,7 +36,7 @@ function Banners({ items }: { items: Banner[] }) {
             <div className="rounded-box bg-black/35 px-5 py-4 backdrop-blur-[2px] sm:px-6 sm:py-5">
               {b.title && <h1 className="text-2xl sm:text-4xl">{b.title}</h1>}
               {b.subtitle && <p className="mt-2 text-white/90 sm:text-lg">{b.subtitle}</p>}
-              {b.ctaLabel && <span className={buttonClass("plain", "lg", "mt-4 border-transparent! bg-white! text-[#0a2e24]! hover:bg-white/90!")}>{b.ctaLabel}</span>}
+              {b.ctaLabel && <span className={buttonClass("plain", "lg", "mt-4 border-transparent! bg-white! text-[#15171c]! hover:bg-white/90!")}>{b.ctaLabel}</span>}
             </div>
           </div>
         )}
@@ -82,7 +82,7 @@ export function Home() {
         const hasProducts = sections.length > 0;
         return (
           <>
-            {data.banners.length ? <Banners items={data.banners} /> : <div className="page pt-8 pb-1"><h1 className="max-w-2xl text-2xl sm:text-3xl">Boards, sensors and parts for makers and engineers</h1><p className="mt-2 max-w-2xl text-muted">Compare sellers by verified reviews, then pay cash on delivery or by mobile wallet.</p></div>}
+            {data.banners.length ? <Banners items={data.banners} /> : <div className="page pt-6 pb-1"><div className="relative overflow-hidden rounded-box bg-[#15171c] p-6 text-[#f4f1ea] sm:p-10"><div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.13] [background-image:linear-gradient(#f4f1ea_1px,transparent_1px),linear-gradient(90deg,#f4f1ea_1px,transparent_1px)] [background-size:24px_24px]" /><p className="relative font-mono text-xs tracking-[0.2em] text-[#ff8a4f] uppercase">Electronics · IoT · Robotics</p><h1 className="relative mt-3 max-w-2xl text-3xl sm:text-5xl">Boards, sensors and parts for makers and engineers</h1><p className="relative mt-4 max-w-xl text-[#f4f1ea]/75">One store, one stock list. Pay cash on delivery or by mobile wallet, and track every order from your account.</p><div className="relative mt-7 flex flex-wrap gap-3"><LinkButton to="/products" tone="primary" size="lg">Browse parts</LinkButton><LinkButton to="/categories" tone="plain" size="lg" className="border-[#f4f1ea]/35 bg-transparent text-[#f4f1ea] hover:bg-[#f4f1ea]/10">Categories</LinkButton></div></div></div>}
             <div className="page space-y-11 pt-6">
               {sections.map((s) => (
                 <section key={s.key} aria-labelledby={`s-${s.key}`}>
